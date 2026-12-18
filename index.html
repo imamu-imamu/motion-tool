@@ -110,6 +110,8 @@ main {
 .seg button { border: 0; background: var(--panel); padding: 2px 9px; cursor: pointer; font-size: 12.5px; }
 .seg button + button { border-left: 1px solid var(--border); }
 .seg button.on { background: var(--accent); color: #fff; }
+.drive { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-weight: 400; font-size: 12px; color: var(--muted); }
+
 
 /* command columns (軸ごとに横並び) */
 .cmd-cols { display: flex; gap: 12px; padding: 12px 14px; overflow-x: auto; align-items: flex-start; }
@@ -170,7 +172,19 @@ main {
 .loop-guide { display: block; width: 10px; flex: none; border-left: 2px solid #c9b2ec; margin-left: 4px; }
 .empty { color: var(--muted); padding: 16px 10px; text-align: center; font-size: 12.5px; }
 .add-wrap { border-top: 1px solid var(--border); padding: 6px 8px 8px; }
-.add-btn { width: 100%; border-style: dashed; color: var(--muted); }
+.add-line { display: flex; gap: 6px; }
+.add-btn { flex: 1; width: 100%; border-style: dashed; color: var(--muted); }
+.paste-btn { flex: none; border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.sel-bar { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; font-weight: 400; }
+.sel-bar[hidden] { display: none; }
+.sel-bar .sel-n { font-size: 12px; color: var(--text); margin-right: 4px; display: inline-flex; align-items: center; gap: 5px; }
+.sel-bar .btn { padding: 2px 9px; }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+.cmd-row { user-select: none; }
+.cmd-row input, .cmd-row select { user-select: text; }
+#toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); background: #1f2937; color: #fff; padding: 9px 16px;
+  border-radius: 8px; font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,.2); opacity: 0; pointer-events: none; transition: .2s; z-index: 50; }
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
 .add-btn:hover { color: var(--text); }
 .add-menu { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
 .add-menu[hidden] { display: none; }
@@ -297,7 +311,7 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 details.sec > summary .sum { margin-left: auto; font-weight: 400; color: var(--muted); font-size: 12px; font-family: var(--mono); }
 details.sec[open] > summary .sum { display: none; }
 details.sec > .sec-body { padding: 0 0 8px; }
-.axis-foot { border-top: 1px solid var(--border); margin: 10px -14px 0; padding: 12px 14px 2px; }
+.axis-foot { border-top: 1px solid var(--border); margin: 10px -14px 0; padding: 12px 14px 2px; display: flex; gap: 6px; }
 
 /* ===== コマンドの行: 左に番号と種類、1行目に主な値、2行目に加減速 ===== */
 .cmd-col { flex: 1 0 360px; min-width: 360px; max-width: 600px; }
@@ -338,10 +352,12 @@ details.sec > .sec-body { padding: 0 0 8px; }
   .appbar h1 { flex: none; }
   .run-group { flex-wrap: nowrap; }
 }
-@media (min-width: 1200px) and (max-width: 1379px) {
+@media (min-width: 1200px) and (max-width: 1519px) {
   .run-lbl { display: none; }
-  .appbar h1 { font-size: 14px; }
+  .appbar h1 { font-size: 14px; white-space: nowrap; }
 }
+@media (min-width: 1200px) and (max-width: 1379px) { .appbar h1 { display: none; } }
+.run-group .btn, .run-group .pill { white-space: nowrap; }
 .run-group .btn { padding: 4px 9px; }
 .btn-group #btnExport { margin-left: 4px; }
 
@@ -374,8 +390,9 @@ dialog.ui-dialog::backdrop { background: rgba(15, 20, 30, .35); }
     <span class="vsep"></span>
     <button class="btn" id="btnUpload" title="コマンド表をマイコンへ送ります (実行時にも自動で送ります)">送信</button>
     <button class="btn" id="btnHome" title="原点を決めて原点へ移動します">原点出し</button>
-    <button class="btn primary" id="btnRun">▶ 実行</button>
-    <button class="btn stop" id="btnStop">■ 停止</button>
+    <button class="btn primary" id="btnRun" title="原点へ戻ってから、最初から実行します">▶ 実行</button>
+    <button class="btn" id="btnPause" title="なめらかに減速して止めます。再開すると続きから動きます">一時停止</button>
+    <button class="btn stop" id="btnStop" title="その場ですぐ止めます。続きからは再開できません">■ 停止</button>
     <button class="btn" id="btnTorqueOff" title="トルクを切って手で動かせるようにします">トルクOFF</button>
     <span class="vsep"></span>
     <button class="btn ghost" id="btnBoard" title="マイコン・通信の設定">⚙ 設定</button>
@@ -410,7 +427,9 @@ dialog.ui-dialog::backdrop { background: rgba(15, 20, 30, .35); }
 
   <!-- コマンド (軸ごとに横並び) -->
   <section class="card" id="cmdCard">
-    <h2>コマンド<span class="sub">⋮⋮ をドラッグして並べ替え ／ 列の見出しをクリックすると左に軸の設定が出ます</span></h2>
+    <h2>コマンド<span class="sub" id="cmdHint">⋮⋮ をドラッグして並べ替え ／ Shift・⌘+クリックで複数選択</span>
+      <span class="sel-bar" id="selBar" hidden></span>
+      <span class="drive">動かし方 <span class="seg" id="driveMode"><button type="button" data-drive="stream" title="マイコンが軌道を計算し、目標位置を 10ms ごとに送り続けます。加速と減速を別々に指定できます">マイコン計算</button><button type="button" data-drive="servo" title="加減速付きの命令を動作ごとに送り、途中はサーボが計算します。加速と減速は同じ値になります">サーボ計算</button></span></span></h2>
     <div class="cmd-cols" id="cmdCols"></div>
     <div class="issues" id="issues"></div>
   </section>
@@ -541,11 +560,13 @@ function defaultProject() {
   return { version: 1, name: '新しいモーション', previewLimit: 30, board: defaultBoard(), axes: [ax] };
 }
 function defaultBoard() {
-  return { board: 'nucleo_f446re', tx: 'PC10', rx: 'PC11', de: 'PA0', baud: 115200 };
+  return { board: 'nucleo_f446re', tx: 'PC10', rx: 'PC11', de: 'PA0', baud: 115200, drive: 'servo' };
 }
 // 古い保存データに足りない項目を補う
 function ensureProject(p) {
   p.board = Object.assign(defaultBoard(), p.board || {});
+  // 動かし方の標準はサーボ計算。ボタンで選んだデータ (drivePicked) だけ、その選択を保つ
+  if (!p.board.drivePicked) p.board.drive = 'servo';
   p.axes.forEach((ax) => {
     ax.origin = Object.assign(newAxis(0).origin, ax.origin || {});
   });
@@ -557,7 +578,10 @@ function ensureProject(p) {
  * ============================================================ */
 let project = ensureProject(loadFromStorage() || defaultProject());
 let currentAxisUid = project.axes[0].uid;
-let selectedCmdUid = null;
+let selectedCmdUid = null;   // 選択の基準の行 (Shift+クリックの起点)
+let selUids = new Set();      // 選択中の行 (複数選択可。同じ軸の中だけ)
+let cmdClipboard = null;      // コピーしたコマンド { cmds: [...] }
+function setSel(u) { selectedCmdUid = u; selUids = new Set(u ? [u] : []); }
 let sim = null;
 // 試験運転 (Web Serial) の接続状態。画面の描画からも参照するので先に宣言しておく
 const serial = {
@@ -608,39 +632,104 @@ function accRates(c) {
 }
 const inv = (x) => (x === Infinity ? 0 : 1 / x);
 
+// 動かし方: 'stream' = マイコンが計算して目標位置を送り続ける / 'servo' = 加減速付きの命令を送りサーボが計算する
+const driveServo = () => project.board.drive === 'servo';
+const SERVO_VEL_UNIT = 0.229 / 60, SERVO_ACC_UNIT = 214.577 / 3600;   // サーボの設定値の1目盛 [回転/s], [回転/s^2]
+const SERVO_MIN_ACC_S = 0.02;   // サーボ計算での最短の加減速時間 [s]
+const SERVO_SETTLE_S = 0.01;    // サーボ計算で、止まった状態から動き出す前に置く間 [s] (マイコン側と同じ値)
+const axisUpr = (ax) => (ax.motion === 'linear' ? ax.lead : 360);
+const servoSteps = (x, unit) => Math.min(32767, Math.max(1, Math.floor(x / unit + 0.5))) * unit;
+const floorSpeed = (ax, v) => { const q = SERVO_VEL_UNIT * axisUpr(ax); return driveServo() ? Math.floor(v / q + 1e-3) * q : v; };
+// 実際に使う速度・加速度・減速度。サーボ計算では目盛に丸め、減速度は加速度と同じになる
+function motionRates(c, ax) {
+  const v = num(c.speed), { a, d } = accRates(c);
+  if (!driveServo()) return { v, a, d };
+  // 瞬時 (0) の加減速は、次の命令が数 ms ずれただけで行き過ぎるので、最短でも SERVO_MIN_ACC_S かける
+  const qa = servoSteps(Math.min(a, v / SERVO_MIN_ACC_S), SERVO_ACC_UNIT * axisUpr(ax));
+  return { v: servoSteps(v, SERVO_VEL_UNIT * axisUpr(ax)), a: qa, d: qa };
+}
+
 // 距離 dist を最高速度 v で動く台形 (距離が短ければ三角形)
-function profileByDistance(dist, v, a, d) {
-  if (dist <= 0) return { ta: 0, tc: 0, td: 0, vp: 0, dist: 0 };
-  const da = (v * v / 2) * inv(a), dd = (v * v / 2) * inv(d);
-  if (da + dd <= dist) {
-    return { ta: v * inv(a), tc: (dist - da - dd) / v, td: v * inv(d), vp: v, dist };
-  }
-  const vp = Math.sqrt((2 * dist) / (inv(a) + inv(d)));
-  return { ta: vp * inv(a), tc: 0, td: vp * inv(d), vp, dist };
+//   v0 = 始めの速度, ve = 終わりの速度 (前後の動作とつながるとき以外は 0)
+function profileByDistance(dist, v, a, d, v0 = 0, ve = 0) {
+  if (dist <= 0) return { ta: 0, tc: 0, td: 0, vp: 0, dist: 0, v0: 0, ve: 0 };
+  const ia = inv(a), id = inv(d);
+  const da = ((v * v - v0 * v0) / 2) * ia, dd = ((v * v - ve * ve) / 2) * id;
+  let vp = v, tc = 0;
+  if (da + dd <= dist) tc = (dist - da - dd) / v;
+  else vp = Math.sqrt((2 * dist + v0 * v0 * ia + ve * ve * id) / (ia + id));
+  vp = Math.max(vp, v0, ve);
+  return { ta: (vp - v0) * ia, tc, td: (vp - ve) * id, vp, dist, v0, ve };
 }
 
 // 全体時間 T で動く台形。加減速が収まらなければ最高速度を下げる
-function profileByTime(T, v, a, d) {
-  if (T <= 0) return { ta: 0, tc: 0, td: 0, vp: 0, dist: 0, reduced: false };
-  const tad = v * (inv(a) + inv(d));
-  if (tad <= T) {
-    const ta = v * inv(a), td = v * inv(d), tc = T - ta - td;
-    return { ta, tc, td, vp: v, dist: v * (tc + (ta + td) / 2), reduced: false };
-  }
-  const vp = T / (inv(a) + inv(d));
-  return { ta: vp * inv(a), tc: 0, td: vp * inv(d), vp, dist: (vp * T) / 2, reduced: true };
+function profileByTime(T, v, a, d, v0 = 0, ve = 0) {
+  if (T <= 0) return { ta: 0, tc: 0, td: 0, vp: 0, dist: 0, v0: 0, ve: 0, reduced: false };
+  const ia = inv(a), id = inv(d);
+  const tad = (v - v0) * ia + (v - ve) * id;
+  const reduced = tad > T;
+  const tc = reduced ? 0 : T - tad;
+  const vp = Math.max(reduced ? (T + v0 * ia + ve * id) / (ia + id) : v, v0, ve);
+  const ta = (vp - v0) * ia, td = (vp - ve) * id;
+  return { ta, tc, td, vp, dist: ((v0 + vp) / 2) * ta + vp * tc + ((vp + ve) / 2) * td, v0, ve, reduced };
 }
 
 // プロファイル開始から tau 秒後の [移動量, 速度] (符号なし)
 function evalProfile(pr, tau) {
-  const { ta, tc, td, vp } = pr;
-  if (tau <= 0) return [0, 0];
-  if (tau < ta) return [(vp * tau * tau) / (2 * ta), (vp * tau) / ta];
-  const xa = (vp * ta) / 2;
+  const { ta, tc, td, vp, v0, ve } = pr;
+  if (tau <= 0) return [0, v0];
+  if (tau < ta) { const v = v0 + ((vp - v0) * tau) / ta; return [((v0 + v) / 2) * tau, v]; }
+  const xa = ((v0 + vp) / 2) * ta;
   if (tau < ta + tc) return [xa + vp * (tau - ta), vp];
   const t2 = Math.min(tau - ta - tc, td);
-  const x = xa + vp * tc + vp * t2 - (td > 0 ? (vp * t2 * t2) / (2 * td) : 0);
-  return [x, td > 0 ? vp * (1 - t2 / td) : 0];
+  const v = td > 0 ? vp + ((ve - vp) * t2) / td : ve;
+  return [xa + vp * tc + (td > 0 ? ((vp + v) / 2) * t2 : 0), v];
+}
+
+// 動作のつなぎ: 今から始める動作 (cmds[pc]) の終わりの速度を決める
+//   同じ向きの動作が続くときは、いつも止まらずにつなぐ。止めたい所には「待ち」を入れる (0 秒でも止まる)。
+//   先のコマンドを順に見て、同じ向きの動作が続くあいだは速度を落とさずにつなぐ。
+//   つなぎ目の速度は、前後の遅いほうの速度以下で、かつ先の動作の中で減速しきれる速度にする。
+//   endPos = この動作の終わりの位置。時間運転は終わりの位置がつなぎ目の速度で変わるので null
+//   (そのため時間運転の直後の「絶対」の位置決めとはつながない)
+//   ※ マイコン側 (MotionRuntime.cpp の exitSpeed) と同じ計算。変えるときは両方そろえること
+const BLEND_LOOKAHEAD = 16;
+function exitSpeed(ax, pc, loops, sign, endPos) {
+  const cmds = ax.commands, cur = cmds[pc];
+  const list = [];
+  const lp = loops.map((f) => ({ ...f }));
+  let i = pc + 1;
+  for (let guard = 0; guard < 64 && i < cmds.length; guard++) {
+    const c = cmds[i];
+    if (c.type === 'loopStart') { lp.push({ start: i, left: c.count }); i++; continue; }
+    if (c.type === 'loopEnd') {
+      const top = lp[lp.length - 1];
+      if (top && (top.left === 0 || top.left > 1)) { if (top.left > 1) top.left--; i = top.start + 1; }
+      else { lp.pop(); i++; }
+      continue;
+    }
+    let sg, dist = 0;
+    if (c.type === 'timed') { sg = c.dir >= 0 ? 1 : -1; endPos = null; }
+    else if (c.type === 'move' && (c.mode === 'rel' || endPos !== null)) {
+      const delta = c.mode === 'rel' ? c.pos : c.pos - endPos;
+      sg = Math.sign(delta); dist = Math.abs(delta);
+      if (endPos !== null) endPos += delta;
+    } else break;
+    if (sg !== sign) break;
+    list.push({ c, dist });
+    if (list.length >= BLEND_LOOKAHEAD) break;
+    i++;
+  }
+  // 後ろから順に「ここまでなら入ってよい速度」を求める (最後は停止)
+  let ve = 0;
+  for (let k = list.length - 1; k >= 0; k--) {
+    const { c, dist } = list[k];
+    const { v, d: dec } = motionRates(c, ax);
+    const d = driveServo() ? dec * 0.9 : dec;   // サーボ計算は命令が数 ms 遅れて届くので余裕を見る
+    const enter = d === Infinity ? Infinity : c.type === 'timed' ? ve + c.time * d : Math.sqrt(ve * ve + 2 * dist * d);
+    ve = floorSpeed(ax, Math.min(v, motionRates(k > 0 ? list[k - 1].c : cur, ax).v, enter));
+  }
+  return ve;
 }
 
 /* ------------------------------------------------------------
@@ -667,7 +756,14 @@ function analyzeAxis(ax, issues) {
       if (!(num(c.speed) > 0)) push('err', c, '速度は 0 より大きくしてください');
       else if (c.speed > maxSpeed(ax) * 1.0001)
         push('warn', c, `速度がモーターの最高速度の目安 (${fmt(maxSpeed(ax), 1)} ${unitPos(ax)}/s) を超えています`);
-      const ok = c.accMode === 'time' ? num(c.acc) >= 0 && num(c.dec) >= 0 : num(c.acc) > 0 && num(c.dec) > 0;
+      const ok = c.accMode === 'time' ? num(c.acc) >= 0 && (driveServo() || num(c.dec) >= 0) : num(c.acc) > 0 && (driveServo() || num(c.dec) > 0);
+      if (driveServo() && ok && c.speed > 0) {
+        const r = motionRates(c, ax), a0 = accRates(c).a, u = unitPos(ax);
+        const diff = [];
+        if (Math.abs(r.v / c.speed - 1) > 0.05) diff.push(`速度 ${fmt(r.v)} ${u}/s`);
+        if (Math.abs(r.a / a0 - 1) > 0.1) diff.push(`加減速 ${fmt(r.a)} ${u}/s²`);
+        if (diff.length) push('info', c, `サーボの設定の刻みと下限に合わせて ${diff.join(', ')} で動きます`);
+      }
       if (!ok) push('err', c, c.accMode === 'time' ? '加減速時間は 0 以上にしてください' : '加速度・減速度は 0 より大きくしてください');
       if (c.type === 'move' && !isFinite(num(c.pos))) push('err', c, '位置を入力してください');
       if (c.type === 'timed' && !(num(c.time) > 0)) push('err', c, '時間は 0 より大きくしてください');
@@ -697,7 +793,7 @@ function simulate() {
   const st = project.axes.map((ax) => {
     const an = analyzeAxis(ax, issues);
     return {
-      ax, an, pc: 0, t: 0, pos: 0, loops: [], done: ax.commands.length === 0,
+      ax, an, pc: 0, t: 0, pos: 0, vIn: 0, loops: [], done: ax.commands.length === 0,
       blocked: null,           // { cmd, since, key }
       segs: [],                // { t0, t1, cmdUid, kind, p0, sign, pr }
       firstDur: {}, reduced: new Set(),
@@ -759,20 +855,26 @@ function simulate() {
     emit(s.ax.uid, c.uid, 'start', t0);
 
     if (c.type === 'move' || c.type === 'timed') {
-      const { a, d } = accRates(c);
+      const { v, a, d } = motionRates(c, s.ax);
+      const v0 = s.vIn;
       let pr, sign;
       if (c.type === 'move') {
         const target = c.mode === 'rel' ? s.pos + c.pos : c.pos;
         const delta = target - s.pos;
         sign = Math.sign(delta);
-        pr = profileByDistance(Math.abs(delta), c.speed, a, d);
+        const dist = Math.abs(delta);
+        const ve = Math.min(exitSpeed(s.ax, s.pc, s.loops, sign, target), floorSpeed(s.ax, Math.sqrt(v0 * v0 + 2 * dist * a)));
+        pr = profileByDistance(dist, v, a, d, v0, dist > 0 ? ve : 0);
       } else {
         sign = c.dir >= 0 ? 1 : -1;
-        pr = profileByTime(c.time, c.speed, a, d);
+        const ve = Math.min(exitSpeed(s.ax, s.pc, s.loops, sign, null), floorSpeed(s.ax, v0 + c.time * a));
+        pr = profileByTime(c.time, v, a, d, v0, ve);
         if (pr.reduced) s.reduced.add(c.uid);
       }
-      const dur = pr.ta + pr.tc + pr.td;
-      s.segs.push({ t0, t1: t0 + dur, cmdUid: c.uid, kind: c.type, p0: s.pos, sign, pr });
+      s.vIn = pr.ve;
+      const lag = driveServo() && !(v0 > 0) ? SERVO_SETTLE_S : 0;
+      const dur = lag + pr.ta + pr.tc + pr.td;
+      s.segs.push({ t0, t1: t0 + dur, cmdUid: c.uid, kind: c.type, p0: s.pos, sign, pr, lag });
       s.pos += sign * pr.dist;
       s.minPos = Math.min(s.minPos, s.pos);
       s.maxPos = Math.max(s.maxPos, s.pos);
@@ -819,7 +921,10 @@ function simulate() {
     }
     tEnd = Math.max(tEnd, s.t);
     s.reduced.forEach((u) => issues.push({ level: 'warn', axisUid: s.ax.uid, cmdUid: u, msg: '加減速が時間内に収まらないため、最高速度を下げています' }));
-    s.ax.commands.forEach((c) => {
+    s.ax.commands.forEach((c, i) => {
+      const next = s.ax.commands[i + 1];
+      if (c.type === 'timed' && next && next.type === 'move' && next.mode === 'abs')
+        issues.push({ level: 'info', axisUid: s.ax.uid, cmdUid: c.uid, msg: '時間運転の次が「絶対」の位置決めなので、間でいったん止まります (「相対」ならつながります)' });
       if (c.type === 'wait' && c.cond === 'input')
         issues.push({ level: 'info', axisUid: s.ax.uid, cmdUid: c.uid, msg: `入力待ち (${c.pin}) はプレビューでは ${fmt(num(c.previewDelay) || 0)} 秒後に入力が来たものとして表示しています` });
     });
@@ -848,7 +953,7 @@ function sampleAxis(s, t) {
     return [endPos, 0, null];
   }
   if (!seg.pr) return [seg.p0, 0, seg];
-  const [x, v] = evalProfile(seg.pr, t - seg.t0);
+  const [x, v] = evalProfile(seg.pr, t - seg.t0 - seg.lag);
   return [seg.p0 + seg.sign * x, seg.sign * v, seg];
 }
 
@@ -917,9 +1022,8 @@ function renderAxisForm() {
     <div class="hint">試験運転で接続し、原点出しをしたあとに使えます。速度は原点の「戻る速度」です。</div>`;
   h += secHtml('jog', '手動移動', serial.connected ? '' : '未接続', jb);
 
-  if (project.axes.length > 1) {
-    h += `<div class="axis-foot"><button class="btn small danger" id="btnDelAxis">この軸を削除</button></div>`;
-  }
+  h += `<div class="axis-foot"><button class="btn small" id="btnDupAxis" title="この軸の設定とコマンドを丸ごとコピーした軸を作ります">この軸を複製</button>
+    ${project.axes.length > 1 ? '<button class="btn small danger" id="btnDelAxis">この軸を削除</button>' : ''}</div>`;
   $('axisForm').innerHTML = h;
 }
 
@@ -937,7 +1041,9 @@ const U = (s) => `<span class="unit">${s}</span>`;
 function accParams(c, u) {
   const mode = segHtml('accMode', c.accMode, [['rate', '加速度'], ['time', '時間']], 'cmd:' + c.uid);
   const au = c.accMode === 'time' ? 's' : `${u}/s²`;
-  return mode + P('加速', numInput(c, 'acc', 'min="0"') + U(au)) + P('減速', numInput(c, 'dec', 'min="0"') + U(au));
+  const acc = driveServo() ? P('加減速', numInput(c, 'acc', 'min="0"') + U(au))   // サーボは加速と減速を別々にできない
+    : P('加速', numInput(c, 'acc', 'min="0"') + U(au)) + P('減速', numInput(c, 'dec', 'min="0"') + U(au));
+  return mode + acc;
 }
 
 // 1行目 (main) に主な値、2行目 (sub) に加減速などの細かい設定
@@ -1004,14 +1110,14 @@ function cmdSummary(c, ax) {
 const ADD_ITEMS = [
   ['move', '位置決め', '目標位置へ移動'],
   ['timed', '時間運転', '時間と方向で動かす'],
-  ['wait', '待ち', '時間・入力・他の軸'],
+  ['wait', '待ち', '止めたい所に入れる (時間・入力・他の軸)'],
   ['loop', 'ループ', '開始と終了をセットで追加'],
 ];
 
 function cmdRowHtml(c, i, ax, depth) {
   const guides = '<span class="loop-guide"></span>'.repeat(Math.max(0, depth));
   const { main, sub } = paramsHtml(c, ax);
-  return `<div class="cmd-row t-${c.type} ${c.uid === selectedCmdUid ? 'selected' : ''}" data-row="${c.uid}" data-axis-uid="${ax.uid}">
+  return `<div class="cmd-row t-${c.type} ${selUids.has(c.uid) ? 'selected' : ''}" data-row="${c.uid}" data-axis-uid="${ax.uid}">
       <div class="guides">${guides}</div>
       <div class="cmd-left">
         <div class="cmd-idx"><span class="grip" title="ドラッグして並べ替え">⋮⋮</span><span class="no">${i + 1}</span></div>
@@ -1047,14 +1153,113 @@ function renderCommands() {
       </div>
       <div class="cmd-list" data-list="${ax.uid}">${rows}</div>
       <div class="add-wrap">
-        <button class="btn small add-btn" data-add-toggle="${ax.uid}">＋ コマンドを追加 ▾</button>
+        <div class="add-line">
+          <button class="btn small add-btn" data-add-toggle="${ax.uid}">＋ コマンドを追加 ▾</button>
+          ${cmdClipboard ? `<button class="btn small paste-btn" data-paste="${ax.uid}" title="コピーしたコマンドをこの軸の最後に貼り付けます">貼り付け (${cmdClipboard.cmds.length})</button>` : ''}
+        </div>
         <div class="add-menu" data-axis-uid="${ax.uid}" ${ax.uid === openAxis ? '' : 'hidden'}>
           ${ADD_ITEMS.map(([k, l, d]) => `<button type="button" data-add="${k}" data-axis-uid="${ax.uid}"><span class="badge ${TYPE_BADGE[k === 'loop' ? 'loopStart' : k]}">${l}</span><span class="d">${d}</span></button>`).join('')}
         </div>
       </div>
     </div>`;
   }).join('');
+  document.querySelectorAll('#driveMode button').forEach((b) => b.classList.toggle('on', (b.dataset.drive === 'servo') === driveServo()));
   markLiveRow();
+  renderSelBar();
+}
+
+// 選択中の行の操作バー (見出しの右)
+function renderSelBar() {
+  const bar = $('selBar');
+  const n = selUids.size;
+  bar.hidden = n === 0;
+  $('cmdHint').hidden = n > 0;
+  if (!n) { bar.innerHTML = ''; return; }
+  const ax = selAxis();
+  bar.innerHTML = `<span class="sel-n"><span class="dot" style="background:${ax ? axisColor(ax) : '#888'}"></span>${ax ? esc(ax.name) : ''} の ${n} 個を選択中</span>
+    <button class="btn small" data-sel="dup" title="選んだコマンドをすぐ下に複製 (⌘D)">複製</button>
+    <button class="btn small" data-sel="copy" title="コピーして、他の軸の「貼り付け」で使えます (⌘C)">コピー</button>
+    <button class="btn small" data-sel="all" title="この軸のコマンドを全部選択 (⌘A)">全選択</button>
+    <button class="btn small danger" data-sel="del" title="選んだコマンドを削除 (Delete)">削除</button>
+    <button class="btn small ghost" data-sel="clear" title="選択を解除 (Esc)">✕</button>`;
+}
+// 選択中の行がある軸と、軸の中の並び順どおりの選択コマンド
+function selAxis() {
+  const f = selectedCmdUid ? findCmd(selectedCmdUid) : selUids.size ? findCmd([...selUids][0]) : null;
+  return f ? f.ax : null;
+}
+function selCmds() {
+  const ax = selAxis();
+  return ax ? ax.commands.filter((c) => selUids.has(c.uid)) : [];
+}
+const cloneCmd = (c) => Object.assign(JSON.parse(JSON.stringify(c)), { uid: uid() });
+
+// 複製: 選んだコマンドをまとめて、最後に選んだ行のすぐ下に入れる
+function dupSelection() {
+  const ax = selAxis(), cmds = selCmds();
+  if (!ax || !cmds.length) return;
+  const at = ax.commands.indexOf(cmds[cmds.length - 1]) + 1;
+  const copies = cmds.map(cloneCmd);
+  ax.commands.splice(at, 0, ...copies);
+  selectMany(ax, copies);
+}
+function copySelection() {
+  const cmds = selCmds();
+  if (!cmds.length) return;
+  cmdClipboard = { cmds: JSON.parse(JSON.stringify(cmds)) };
+  renderCommands();
+  toast(`${cmds.length} 個のコマンドをコピーしました。貼り付けたい軸の「貼り付け」を押してください`);
+}
+// 貼り付け: その軸で選んでいる行があればその下、なければ最後に
+function pasteTo(ax) {
+  if (!cmdClipboard || !ax) return;
+  const sel = selAxis() === ax ? selCmds() : [];
+  const at = sel.length ? ax.commands.indexOf(sel[sel.length - 1]) + 1 : ax.commands.length;
+  const copies = cmdClipboard.cmds.map(cloneCmd);
+  // 「他の軸を待つ」の相手が自分自身になったものは相手を空にする
+  copies.forEach((c) => { if (c.type === 'wait' && c.axis === ax.uid) { c.axis = ''; c.target = ''; } });
+  ax.commands.splice(at, 0, ...copies);
+  if (currentAxisUid !== ax.uid) { currentAxisUid = ax.uid; renderAxisTabs(); renderAxisForm(); }
+  selectMany(ax, copies);
+}
+async function delSelection() {
+  const ax = selAxis(), cmds = selCmds();
+  if (!ax || !cmds.length) return;
+  if (cmds.length > 1 && !(await uiConfirm(`${ax.name} のコマンド ${cmds.length} 個を削除しますか？`, { ok: '削除する', danger: true }))) return;
+  ax.commands = ax.commands.filter((c) => !selUids.has(c.uid));
+  setSel(null);
+  renderCommands();
+  update();
+}
+function selectMany(ax, cmds) {
+  selUids = new Set(cmds.map((c) => c.uid));
+  selectedCmdUid = cmds.length ? cmds[0].uid : null;
+  renderCommands();
+  update();
+  const row = cmds.length && document.querySelector(`[data-row="${cmds[cmds.length - 1].uid}"]`);
+  if (row) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+function selectAllOf(ax) {
+  if (!ax || !ax.commands.length) return;
+  selUids = new Set(ax.commands.map((c) => c.uid));
+  selectedCmdUid = ax.commands[0].uid;
+  refreshSelection();
+}
+// 選択の見た目だけ更新 (入力欄は作り直さない)
+function refreshSelection() {
+  document.querySelectorAll('.cmd-row').forEach((r) => r.classList.toggle('selected', selUids.has(r.dataset.row)));
+  renderSelBar();
+  if (sim) renderChart();
+}
+// 画面下に短いお知らせを出す
+let toastTimer = null;
+function toast(msg) {
+  let el = $('toast');
+  if (!el) { el = document.createElement('div'); el.id = 'toast'; document.body.appendChild(el); }
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
 }
 
 // シミュレーション結果を一覧・警告に反映 (入力欄は作り直さない)
@@ -1166,7 +1371,7 @@ function renderChart() {
     s.segs.forEach((sg, k) => {
       const x0 = xOf(Math.max(0, sg.t0)), x1 = xOf(Math.min(T, sg.t1));
       if (x1 <= L || x0 >= L + pw || x1 - x0 < 0.3) return;
-      const sel = sg.cmdUid === selectedCmdUid;
+      const sel = selUids.has(sg.cmdUid);
       const fill = sel ? 'var(--band-sel)' : sg.kind === 'wait' ? 'var(--band-wait)' : k % 2 ? 'var(--band-b)' : 'var(--band-a)';
       h += `<rect x="${x0}" y="${yPos0}" width="${x1 - x0}" height="${posH + gap + velH}" fill="${fill}"/>`;
       if (x1 - x0 > 20) {
@@ -1288,7 +1493,7 @@ function renderChartOverlay() {
   cur.segs.forEach((sg, k) => {
     const x0 = xOf(Math.max(0, sg.t0)), x1 = xOf(Math.min(T, sg.t1));
     if (x1 <= L || x0 >= L + pw || x1 - x0 < 0.3) return;
-    const sel = sg.cmdUid === selectedCmdUid;
+    const sel = selUids.has(sg.cmdUid);
     const fill = sel ? 'var(--band-sel)' : sg.kind === 'wait' ? 'var(--band-wait)' : k % 2 ? 'var(--band-b)' : 'var(--band-a)';
     h += `<rect x="${x0}" y="${yPos0}" width="${x1 - x0}" height="${posH + gap + velH}" fill="${fill}"/>`;
     if (x1 - x0 > 20) {
@@ -1414,7 +1619,7 @@ function onChartClick(ev) {
   const [, , seg] = sampleAxis(s, t);
   if (!seg) return;
   currentAxisUid = s.ax.uid;
-  selectedCmdUid = seg.cmdUid;
+  setSel(seg.cmdUid);
   renderAll();
   const row = document.querySelector(`[data-row="${seg.cmdUid}"]`);
   if (row) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -1510,6 +1715,14 @@ document.addEventListener('click', (ev) => {
     if (sim) renderChart();
     return;
   }
+  // 動かし方 (マイコン計算 / サーボ計算)
+  if (t.dataset.drive) {
+    project.board.drive = t.dataset.drive;
+    project.board.drivePicked = true;
+    renderCommands();
+    update();
+    return;
+  }
   // セグメントボタン
   if (t.matches('.seg button')) {
     const scope = t.dataset.scope, k = t.dataset.k;
@@ -1534,20 +1747,50 @@ document.addEventListener('click', (ev) => {
         if (seg && isFinite(num(c.pos))) c.pos = roundSig(v === 'rel' ? c.pos - seg.p0 : seg.p0 + c.pos);
       }
       c[k] = v;
-      selectedCmdUid = c.uid;
+      setSel(c.uid);
       renderCommands();
       update();
     }
     return;
   }
 
+  if (t.dataset.sel) {
+    const a = t.dataset.sel;
+    if (a === 'dup') dupSelection();
+    if (a === 'copy') copySelection();
+    if (a === 'del') delSelection();
+    if (a === 'all') selectAllOf(selAxis());
+    if (a === 'clear') { setSel(null); refreshSelection(); }
+    return;
+  }
+  if (t.dataset.paste) {
+    pasteTo(project.axes.find((a) => a.uid === t.dataset.paste));
+    return;
+  }
+  if (t.id === 'btnDupAxis') {
+    // 軸をまるごと複製 (コマンドも全部)。ID は空いている番号にする
+    const src = curAxis();
+    const ax = JSON.parse(JSON.stringify(src));
+    ax.uid = uid();
+    ax.name = `${src.name} のコピー`;
+    const used = new Set(project.axes.map((a) => Number(a.dxlId)));
+    let id = 1; while (used.has(id)) id++;
+    ax.dxlId = id;
+    ax.commands = ax.commands.map(cloneCmd);
+    project.axes.splice(project.axes.indexOf(src) + 1, 0, ax);
+    currentAxisUid = ax.uid;
+    setSel(null);
+    renderAll();
+    toast(`「${src.name}」を複製しました (DYNAMIXEL ID は ${id})。同じIDにすると同じサーボが同じ動きをします`);
+    return;
+  }
   if (t.classList.contains('col-head')) {
     selectAxis(t.dataset.axis);
     return;
   }
   if (t.classList.contains('axis-tab')) {
     currentAxisUid = t.dataset.axis;
-    selectedCmdUid = null;
+    setSel(null);
     renderAll();
     return;
   }
@@ -1555,7 +1798,7 @@ document.addEventListener('click', (ev) => {
     const ax = newAxis(project.axes.length);
     project.axes.push(ax);
     currentAxisUid = ax.uid;
-    selectedCmdUid = null;
+    setSel(null);
     renderAll();
     return;
   }
@@ -1565,7 +1808,7 @@ document.addEventListener('click', (ev) => {
       if (!yes || !project.axes.includes(ax) || project.axes.length < 2) return;
       project.axes = project.axes.filter((a) => a !== ax);
       currentAxisUid = project.axes[0].uid;
-      selectedCmdUid = null;
+      setSel(null);
       renderAll();
     });
     return;
@@ -1596,7 +1839,7 @@ document.addEventListener('click', (ev) => {
       }
       ax.commands.splice(at, 0, added);
     }
-    selectedCmdUid = added.uid;
+    setSel(added.uid);
     renderCommands();
     update();
     const row = document.querySelector(`[data-row="${added.uid}"]`);
@@ -1613,13 +1856,13 @@ document.addEventListener('click', (ev) => {
     if (t.dataset.act === 'dup') {
       const copy = Object.assign(JSON.parse(JSON.stringify(f.c)), { uid: uid() });
       cmds.splice(f.i + 1, 0, copy);
-      selectedCmdUid = copy.uid;
+      setSel(copy.uid);
     }
     if (t.dataset.act === 'del') {
       cmds.splice(f.i, 1);
-      if (selectedCmdUid === f.c.uid) selectedCmdUid = null;
+      if (selectedCmdUid === f.c.uid) setSel(null);
     } else if (t.dataset.act !== 'dup') {
-      selectedCmdUid = f.c.uid;
+      setSel(f.c.uid);
     }
     renderCommands();
     update();
@@ -1629,18 +1872,37 @@ document.addEventListener('click', (ev) => {
   if (t.classList.contains('issue')) {
     const a = t.dataset.issueAxis, c = t.dataset.issueCmd;
     if (a) currentAxisUid = a;
-    if (c) selectedCmdUid = c;
+    if (c) setSel(c);
     renderAll();
     return;
   }
 
-  if (t.classList.contains('cmd-row')) selectRow(t);
+  if (t.classList.contains('cmd-row')) selectRow(t, ev);
 });
 
-// 入力欄にフォーカスしたらその行を選択
+// 入力欄にフォーカスしたらその行を選択 (マウスのときはクリックの処理に任せる)
+let pointerDown = false;
+document.addEventListener('mousedown', () => { pointerDown = true; setTimeout(() => { pointerDown = false; }, 0); }, true);
 document.addEventListener('focusin', (ev) => {
   const row = ev.target.closest && ev.target.closest('.cmd-row');
-  if (row) selectRow(row);
+  if (!row || pointerDown || selUids.has(row.dataset.row)) return;
+  selectRow(row);
+});
+
+/* キーボード操作 (入力欄で文字を打っているときは使わない)
+ *   ⌘/Ctrl + C コピー   ⌘/Ctrl + V 貼り付け   ⌘/Ctrl + D 複製
+ *   ⌘/Ctrl + A 全選択   Delete 削除          Esc 選択解除 */
+document.addEventListener('keydown', (ev) => {
+  const el = ev.target;
+  if (el.closest && el.closest('input, select, textarea, dialog')) return;
+  const mod = ev.metaKey || ev.ctrlKey;
+  const k = ev.key.toLowerCase();
+  if (mod && k === 'c' && selUids.size) { ev.preventDefault(); copySelection(); }
+  else if (mod && k === 'v' && cmdClipboard) { ev.preventDefault(); pasteTo(curAxis()); }
+  else if (mod && k === 'd' && selUids.size) { ev.preventDefault(); dupSelection(); }
+  else if (mod && k === 'a') { ev.preventDefault(); selectAllOf(selAxis() || curAxis()); }
+  else if ((k === 'delete' || k === 'backspace') && selUids.size) { ev.preventDefault(); delSelection(); }
+  else if (k === 'escape' && selUids.size) { setSel(null); refreshSelection(); }
 });
 
 // 左の軸の設定に表示する軸を切り替える (コマンドの入力欄は作り直さない)
@@ -1653,12 +1915,28 @@ function selectAxis(axUid) {
   markLiveRow();
   if (sim && chartMode === 'overlay') renderChart();   // 重ね表示では帯が選んだ軸のものに変わる
 }
-function selectRow(row) {
-  selectAxis(row.dataset.axisUid);
-  if (selectedCmdUid === row.dataset.row) return;
-  selectedCmdUid = row.dataset.row;
-  document.querySelectorAll('.cmd-row').forEach((r) => r.classList.toggle('selected', r.dataset.row === selectedCmdUid));
-  if (sim) renderChart();
+function selectRow(row, ev) {
+  const u = row.dataset.row, axUid = row.dataset.axisUid;
+  const sameAxis = selAxis() && selAxis().uid === axUid;
+  const onInput = ev && ev.target.closest && ev.target.closest('input, select, button');
+  selectAxis(axUid);
+  if (ev && (ev.metaKey || ev.ctrlKey) && sameAxis && !onInput) {
+    // ⌘/Ctrl + クリック: 1行ずつ選択に足す・外す
+    if (selUids.has(u)) { selUids.delete(u); if (selectedCmdUid === u) selectedCmdUid = [...selUids][0] || null; }
+    else { selUids.add(u); selectedCmdUid = u; }
+  } else if (ev && ev.shiftKey && sameAxis && selectedCmdUid && !onInput) {
+    // Shift + クリック: 起点の行からこの行までをまとめて選択
+    const cmds = project.axes.find((a) => a.uid === axUid).commands;
+    const i0 = cmds.findIndex((c) => c.uid === selectedCmdUid), i1 = cmds.findIndex((c) => c.uid === u);
+    const [a, b] = i0 < i1 ? [i0, i1] : [i1, i0];
+    selUids = new Set(cmds.slice(a, b + 1).map((c) => c.uid));
+  } else {
+    // 入力欄をクリックしたときは、複数選択の中の行なら選択をそのままにする
+    if (onInput && selUids.has(u)) return;
+    if (selUids.size === 1 && selectedCmdUid === u) return;
+    setSel(u);
+  }
+  refreshSelection();
 }
 
 // 軸設定の折りたたみの開閉を覚える
@@ -1729,7 +2007,7 @@ document.addEventListener('drop', (ev) => {
   const [c] = ax.commands.splice(from, 1);
   const to = tg.beforeUid ? ax.commands.findIndex((x) => x.uid === tg.beforeUid) : ax.commands.length;
   ax.commands.splice(to, 0, c);
-  selectedCmdUid = c.uid;
+  setSel(c.uid);
   drag = null;
   renderCommands();
   update();
@@ -1745,7 +2023,7 @@ $('btnNew').addEventListener('click', async () => {
   if (!(await uiConfirm('新しいプロジェクトを作成しますか？\n(保存していない変更は失われます)', { ok: '新規作成', danger: true }))) return;
   project = defaultProject();
   currentAxisUid = project.axes[0].uid;
-  selectedCmdUid = null;
+  setSel(null);
   renderAll();
 });
 $('btnSave').addEventListener('click', () => {
@@ -1767,7 +2045,7 @@ function openFile(input) {
       if (!p || !Array.isArray(p.axes) || !p.axes.length) throw new Error('形式が違います');
       project = ensureProject(p);
       currentAxisUid = project.axes[0].uid;
-      selectedCmdUid = null;
+      setSel(null);
       renderAll();
     } catch (e) {
       uiAlert('読み込めませんでした: ' + e.message);
@@ -1880,10 +2158,10 @@ function compileProject() {
   const axes = project.axes.map((ax, ai) => {
     const o = ax.origin;
     const cmds = ax.commands.map((c) => {
-      const m = { type: 0, dir: 0, pin: '-', value: 0, speed: 0, acc: 0, dec: 0, refAxis: 0, refCmd: 0, slot: 0, src: c };
+      const m = { type: 0, dir: 0, pin: '-', value: 0, speed: 0, acc: 0, dec: 0, refAxis: 0, refCmd: 0, slot: 0, blend: 0, src: c };
       if (c.type === 'move' || c.type === 'timed') {
-        const { a, d } = accRates(c);
-        Object.assign(m, { speed: c.speed, acc: rate(a), dec: rate(d) });
+        const { v, a, d } = motionRates(c, ax);
+        Object.assign(m, { speed: v, acc: rate(a), dec: rate(d), blend: 1 });   // 同じ向きの動作は常につなぐ
         if (c.type === 'move') Object.assign(m, { type: c.mode === 'rel' ? MC.MOVE_REL : MC.MOVE_ABS, value: c.pos });
         else Object.assign(m, { type: MC.TIMED, value: c.time, dir: c.dir >= 0 ? 1 : -1 });
       } else if (c.type === 'wait') {
@@ -1917,13 +2195,13 @@ function compileProject() {
 const nstr = (v) => String(Number(v) || 0);
 
 function protocolLines(comp) {
-  const L = [`BEGIN ${comp.axes.length} ${comp.slotCount} ${comp.board.baud}`];
+  const L = [`BEGIN ${comp.axes.length} ${comp.slotCount} ${comp.board.baud} ${comp.board.drive === 'servo' ? 1 : 0}`];
   comp.axes.forEach((a, i) => {
     L.push(['AX', i, a.id, nstr(a.unitsPerRev), a.ppr, a.originType, nstr(a.originAngle), nstr(a.originSpeed),
       a.limitPin, a.limitLevel, a.homeDir, nstr(a.homeOffset), a.cmds.length].join(' '));
   });
   comp.axes.forEach((a, i) => a.cmds.forEach((m, k) => {
-    L.push(['C', i, k, m.type, m.dir, m.pin, nstr(m.value), nstr(m.speed), nstr(m.acc), nstr(m.dec), m.refAxis, m.refCmd, m.slot].join(' '));
+    L.push(['C', i, k, m.type, m.dir, m.pin, nstr(m.value), nstr(m.speed), nstr(m.acc), nstr(m.dec), m.refAxis, m.refCmd, m.slot, m.blend].join(' '));
   }));
   L.push('LOAD');
   return L;
@@ -1933,7 +2211,9 @@ function protocolLines(comp) {
  * 試験運転 (Web Serial)
  * ============================================================ */
 // serial の状態は「状態」の節で宣言済み
-const STATE_JP = { IDLE: '待機', HOMING: '原点出し中', HOMED: '原点出し完了', RUNNING: '実行中', STOPPED: '停止', DONE: '完了', FAULT: 'エラー' };
+const STATE_JP = { IDLE: '待機', HOMING: '原点出し中', HOMED: '原点出し完了', RUNNING: '実行中', STOPPED: '停止', DONE: '完了', FAULT: 'エラー', PAUSING: '一時停止中…', PAUSED: '一時停止' };
+const isPaused = () => serial.state === 'PAUSING' || serial.state === 'PAUSED';
+const isRunning = () => serial.state === 'RUNNING' || isPaused();   // 一時停止も「実行の途中」に含める
 const PHASE_JP = { idle: '停止', ready: '準備', move: '動作中', wait: '時間待ち', input: '入力待ち', sync: '他軸待ち', done: '完了',
   search: '原点探索', return: '原点へ移動', homed: '原点出し完了', jog: '手動移動' };
 
@@ -1946,13 +2226,21 @@ function logSerial(line) {
 
 function setConnUi() {
   const st = $('connState');
-  const busy = serial.state === 'RUNNING' || serial.state === 'HOMING';
+  const busy = isRunning() || serial.state === 'HOMING';
   st.textContent = !serial.connected ? '未接続' : serial.state === 'FAULT' ? 'エラー' : busy ? STATE_JP[serial.state] : '接続中';
   st.className = 'pill ' + (!serial.connected ? '' : serial.state === 'FAULT' ? 'bad' : busy ? 'busy' : 'on');
   $('btnConnect').textContent = serial.connected ? '切断' : '接続';
   ['btnUpload', 'btnHome', 'btnRun', 'btnStop', 'btnTorqueOff'].forEach((id) => { $(id).disabled = !serial.connected; });
+  $('btnPause').disabled = !serial.connected || !isRunning();
+  $('btnPause').textContent = isPaused() ? '▶ 再開' : '一時停止';
+  $('btnPause').classList.toggle('primary', isPaused());
+  $('btnRun').classList.toggle('primary', !isPaused());   // 一時停止中は「再開」を目立たせる
   ['btnReadAngle', 'btnJog'].forEach((id) => { const b = $(id); if (b) b.disabled = !serial.connected; });
 }
+
+const SERIAL_HELP = '次の順に確認してください。\n' +
+  '1. VS Code / Arduino IDE のシリアルモニタや、ツールを開いた別のタブを閉じる (同時に開くと応答を取り合います)\n' +
+  '2. USB を差し直して、もう一度「接続」を押す';
 
 async function serialWrite(text) {
   if (!serial.writer) return;
@@ -1968,7 +2256,7 @@ function request(line, timeout = 2000) {
   const job = serial.queue.then(() => new Promise((resolve) => {
     if (!serial.connected) return resolve({ ok: false, line: '未接続' });
     serial.pending = {
-      resolve,
+      resolve, cmd: line.split(' ')[0],
       timer: setTimeout(() => { serial.pending = null; resolve({ ok: false, line: '応答がありません (timeout)' }); }, timeout),
     };
     logSerial('> ' + line);
@@ -1985,36 +2273,48 @@ function onSerialLine(line) {
   if (line.startsWith('POS ')) { serial.posLines.push(line); return; }
   if ((line.startsWith('OK') || line.startsWith('ERR')) && serial.pending) {
     const p = serial.pending;
+    // 時間切れになった前の命令への返事が遅れて届いたら、今の命令の返事と取り違えない
+    if (line.startsWith('OK') && line.split(' ')[1] !== p.cmd) return;
     serial.pending = null;
     clearTimeout(p.timer);
     p.resolve({ ok: line.startsWith('OK'), line });
   }
 }
 
+// 受信を続ける。受信エラーには 2 種類ある:
+//   一時的 (取りこぼし・文字化けなど) … port.readable が新しく作られるので、読み直して続ける
+//   致命的 (USB が抜けたなど)         … port.readable が null になるので、切断する
 async function readLoop() {
-  const decoder = new TextDecoder();
-  try {
-    while (serial.port && serial.port.readable) {
-      serial.reader = serial.port.readable.getReader();
+  const port = serial.port;
+  while (serial.connected && serial.port === port && port.readable) {
+    const reader = port.readable.getReader();
+    const decoder = new TextDecoder();
+    serial.reader = reader;
+    try {
       while (true) {
-        const { value, done } = await serial.reader.read();
+        const { value, done } = await reader.read();
         if (done) break;
         serial.buf += decoder.decode(value, { stream: true });
         let i;
         while ((i = serial.buf.indexOf('\n')) >= 0) {
           const line = serial.buf.slice(0, i).replace(/\r$/, '');
           serial.buf = serial.buf.slice(i + 1);
-          onSerialLine(line);
+          try { onSerialLine(line); } catch (e) { console.error(e); }   // 表示の失敗で通信を止めない
         }
       }
-      serial.reader.releaseLock();
-      serial.reader = null;
-      if (!serial.connected) break;
+    } catch (e) {
+      logSerial(`! 受信エラー: ${e.name} ${e.message}`);
+      serial.buf = '';   // 途中まで受けた行は捨てる
+    } finally {
+      reader.releaseLock();
+      if (serial.reader === reader) serial.reader = null;
     }
-  } catch (e) {
-    logSerial('! ' + e.message);
+    await new Promise((r) => setTimeout(r, 20));
   }
-  if (serial.connected) disconnectSerial();
+  if (serial.connected && serial.port === port) {
+    logSerial('! 接続が切れました (USB が抜けた可能性があります)');
+    disconnectSerial();
+  }
 }
 
 async function connectSerial() {
@@ -2025,7 +2325,7 @@ async function connectSerial() {
   }
   try {
     const port = await navigator.serial.requestPort();
-    await port.open({ baudRate: 115200 });
+    await port.open({ baudRate: 115200, bufferSize: 16384 });   // 既定の 255 バイトだと画面が重いときに取りこぼす
     serial.port = port;
     serial.writer = port.writable.getWriter();
     serial.connected = true;
@@ -2034,12 +2334,19 @@ async function connectSerial() {
     serial.buf = '';
     readLoop();
     await new Promise((r) => setTimeout(r, 300));
-    const r = await request('HELLO', 3000);
+    await serialWrite('\n');   // マイコン側に残っている途中の文字を流す
+    let r;
+    for (let k = 0; k < 3; k++) {
+      r = await request('HELLO', 1200);
+      if (r.ok || !serial.connected) break;
+    }
     if (!r.ok) {
-      uiAlert('試験用ファームから応答がありません。motion_firmware/motion_test を書き込んでいるか確認してください。\n(' + r.line + ')');
+      uiAlert('試験用ファームから応答がありません。\n(' + r.line + ')\n\n' + SERIAL_HELP +
+        '\n3. motion_firmware/motion_test を書き込んでいるか確認する');
       await disconnectSerial();
       return;
     }
+    serial.fwVer = Number((r.line.match(/motion-test (\d+)/) || [])[1]) || 1;
     await request('STATUS');
   } catch (e) {
     if (e.name !== 'NotFoundError') uiAlert('接続できませんでした: ' + e.message);
@@ -2075,13 +2382,17 @@ async function doUpload(force) {
     uiAlert('エラーがあるため送信できません:\n' + comp.errors.join('\n'));
     return false;
   }
+  if (serial.fwVer < 3) {
+    uiAlert('試験用ファームが古いため、プレビューと同じ動きになりません。\nmotion_firmware/motion_test を書き込み直してから、もう一度接続してください。');
+    return false;
+  }
   if (!force && serial.uploadedSig === comp.sig) return true;
   $('connState').textContent = '送信中…';
   for (const line of protocolLines(comp)) {
     const r = await request(line);
     if (!r.ok) {
       const recent = serial.logLines.slice(-8).join('\n');
-      uiAlert(`送信に失敗しました: ${r.line}\n(${line})\n\n--- 直近のやりとり ---\n${recent}`);
+      uiAlert(`送信に失敗しました: ${r.line}\n(${line})\n${/timeout/.test(r.line) ? '\n' + SERIAL_HELP + '\n' : ''}\n--- 直近のやりとり ---\n${recent}`);
       setConnUi();
       return false;
     }
@@ -2106,12 +2417,12 @@ function onStatus(line) {
   serial.runT = Number(tok[2]) || 0;
   const axes = tok.slice(3).map((s) => { const [pc, ph, pos] = s.split(':'); return { pc: Number(pc), ph, pos: Number(pos) }; });
   serial.live = axes;
-  $('liveState').textContent = `${STATE_JP[serial.state] || serial.state}${serial.state === 'RUNNING' || serial.state === 'DONE' || serial.state === 'STOPPED' ? `  t = ${fmt(serial.runT, 1)} s` : ''}${err ? '  ' + err : ''}`;
+  $('liveState').textContent = `${STATE_JP[serial.state] || serial.state}${isRunning() || serial.state === 'DONE' || serial.state === 'STOPPED' ? `  t = ${fmt(serial.runT, 1)} s` : ''}${err ? '  ' + err : ''}`;
   $('liveAxes').innerHTML = axes.map((a, i) => {
     const ax = project.axes[i];
     if (!ax) return '';
-    const running = serial.state === 'RUNNING';
-    return `<span><span class="dot" style="background:${axisColor(ax)}"></span> ${esc(ax.name)} ${running ? `No.${a.pc + 1}` : ''} ${PHASE_JP[a.ph] || a.ph} ${fmt(a.pos, 2)} ${unitPos(ax)}</span>`;
+    const running = isRunning();
+    return `<span><span class="dot" style="background:${axisColor(ax)}"></span> ${esc(ax.name)} ${running ? `No.${a.pc + 1}` : ''} ${isPaused() ? '一時停止' : PHASE_JP[a.ph] || a.ph} ${fmt(a.pos, 2)} ${unitPos(ax)}</span>`;
   }).join('');
   if (serial.state !== prev) {
     setConnUi();
@@ -2124,7 +2435,7 @@ function onStatus(line) {
 // 実行中の時刻をグラフに縦線で表示
 function drawLiveLine() {
   const lines = document.querySelectorAll('.live-line');
-  const show = serial.connected && (serial.state === 'RUNNING') && sim && serial.runT <= sim.tView;
+  const show = serial.connected && isRunning() && sim && serial.runT <= sim.tView;
   lines.forEach((l) => {
     if (!show) { l.setAttribute('visibility', 'hidden'); return; }
     const W = $('chart').viewBox.baseVal.width;
@@ -2136,7 +2447,7 @@ function drawLiveLine() {
 
 // 実行中のコマンドの行番号を緑にする (全軸)
 function markLiveRow() {
-  const running = serial.connected && serial.state === 'RUNNING' && serial.live;
+  const running = serial.connected && isRunning() && serial.live;
   const live = new Set();
   if (running) project.axes.forEach((ax, i) => {
     const l = serial.live[i];
@@ -2149,6 +2460,16 @@ $('btnConnect').addEventListener('click', () => (serial.connected ? disconnectSe
 $('btnUpload').addEventListener('click', () => ensureUploaded(true));
 $('btnHome').addEventListener('click', async () => { if (await ensureUploaded()) sendSimple('HOME'); });
 $('btnRun').addEventListener('click', async () => { if (await ensureUploaded()) sendSimple('RUN'); });
+$('btnPause').addEventListener('click', () => {
+  if (serial.fwVer < 4) {
+    uiAlert('一時停止を使うには、試験用ファームの更新が必要です。\nmotion_firmware/motion_test を書き込み直してから、もう一度接続してください。');
+    return;
+  }
+  if (!isPaused()) { sendSimple('PAUSE'); return; }
+  const comp = compileProject();
+  if (comp.errors.length || comp.sig !== serial.uploadedSig) toast('一時停止中の変更は、次に「実行」したときから反映されます');
+  sendSimple('RESUME');
+});
 $('btnStop').addEventListener('click', () => sendSimple('STOP'));
 $('btnTorqueOff').addEventListener('click', async () => { if (await ensureUploaded()) sendSimple('TORQUE 0'); });
 $('btnLog').addEventListener('click', () => {
@@ -2230,15 +2551,18 @@ function genMotionData(comp, stamp) {
 #define DXL_RX ${b.rx}
 #define DXL_DE ${b.de}
 static const uint32_t DXL_BAUD = ${b.baud};
+
+// 動かし方: DRIVE_STREAM = マイコンが計算して目標位置を送り続ける / DRIVE_SERVO = 加減速付きの命令を送りサーボが計算する
+static const uint8_t DRIVE_MODE = ${b.drive === 'servo' ? 'DRIVE_SERVO' : 'DRIVE_STREAM'};
 `;
   comp.axes.forEach((a, i) => {
     h += `\n// ---------------- 軸${i + 1} 「${cStr(a.name)}」 (ID ${a.id}, ${a.motion === 'linear' ? '直動' : '回転'}, 単位 ${a.unit}) ----------------\n`;
     if (!a.cmds.length) return;
     h += `static const MotionCmd AXIS${i}_CMDS[] = {\n`;
-    h += `  // type, dir, pin, value, speed, acc, dec, refAxis, refCmd, slot\n`;
+    h += `  // type, dir, pin, value, speed, acc, dec, refAxis, refCmd, slot, blend(止まらず次へ)\n`;
     a.cmds.forEach((m, k) => {
       const ax = project.axes[i];
-      h += `  {${MC_NAME[m.type]}, ${m.dir}, ${pinC(m.pin)}, ${fF(m.value)}, ${fF(m.speed)}, ${fF(m.acc)}, ${fF(m.dec)}, ${m.refAxis}, ${m.refCmd}, ${m.slot}},  // No.${k + 1} ${cStr(cmdSummary(m.src, ax))}\n`;
+      h += `  {${MC_NAME[m.type]}, ${m.dir}, ${pinC(m.pin)}, ${fF(m.value)}, ${fF(m.speed)}, ${fF(m.acc)}, ${fF(m.dec)}, ${m.refAxis}, ${m.refCmd}, ${m.slot}, ${m.blend}},  // No.${k + 1} ${cStr(cmdSummary(m.src, ax))}\n`;
     });
     h += `};\n`;
   });
@@ -2264,8 +2588,6 @@ function genMainIno(stamp) {
 #include "MotionDxl.h"
 #include "motion_data.h"
 
-const uint32_t CONTROL_PERIOD_US = 10000;  // 目標位置を送る周期 (10ms)
-
 HardwareSerial dxlSerial(DXL_RX, DXL_TX);  // (RX, TX)
 DxlBus bus(dxlSerial, DXL_DE);
 MotionDxlIO io(bus, &Serial);
@@ -2290,7 +2612,7 @@ void setup() {
 
   bus.begin(DXL_BAUD);
   io.begin(AXES, AXIS_COUNT);
-  rt.load(&io, AXES, AXIS_COUNT, SLOT_COUNT);
+  rt.load(&io, AXES, AXIS_COUNT, SLOT_COUNT, DRIVE_MODE);
 
   lastMicros = micros();
   nextTickUs = lastMicros;
@@ -2300,8 +2622,9 @@ void setup() {
 void loop() {
   uint32_t m = micros();
   if ((int32_t)(m - nextTickUs) >= 0) {
-    nextTickUs += CONTROL_PERIOD_US;
-    if ((int32_t)(m - nextTickUs) > (int32_t)(5 * CONTROL_PERIOD_US)) nextTickUs = m + CONTROL_PERIOD_US;
+    const uint32_t period = rt.periodUs();  // 動かし方で変わる (10ms / 1ms)
+    nextTickUs += period;
+    if ((int32_t)(m - nextTickUs) > (int32_t)(5 * period)) nextTickUs = m + period;
     rt.update(nowSec());
   }
 
@@ -2509,6 +2832,8 @@ class DxlBus {
   bool read4(uint8_t id, uint16_t addr, int32_t& v);
 
   // 複数サーボの同じアドレスに 4byte 値を一斉送信 (応答なし)
+  // 各サーボに len バイトずつ書く. data は [サーボ0の len バイト][サーボ1の len バイト]...
+  void syncWrite(uint16_t addr, const uint8_t* ids, const uint8_t* data, uint8_t len, uint8_t count);
   void syncWrite4(uint16_t addr, const uint8_t* ids, const int32_t* values, uint8_t count);
 
   Result lastResult() const { return lastResult_; }
@@ -2855,6 +3180,22 @@ void DxlBus::syncWrite4(uint16_t addr, const uint8_t* ids, const int32_t* values
   lastResult_ = OK;
 }
 
+void DxlBus::syncWrite(uint16_t addr, const uint8_t* ids, const uint8_t* data, uint8_t len, uint8_t count) {
+  uint8_t params[BUF_SIZE - 20];  // ヘッダ・CRC・スタッフィングの分を残す
+  uint16_t n = 0;
+  params[n++] = addr & 0xFF;
+  params[n++] = addr >> 8;
+  params[n++] = len;
+  params[n++] = 0;
+  for (uint8_t i = 0; i < count && n + 1 + len <= (uint16_t)sizeof(params); i++) {
+    params[n++] = ids[i];
+    memcpy(params + n, data + (uint16_t)i * len, len);
+    n += len;
+  }
+  sendPacket(BROADCAST_ID, INST_SYNC_WRITE, params, n);
+  lastResult_ = OK;
+}
+
 const char* DxlBus::resultString(Result r) {
   switch (r) {
     case OK:          return "OK";
@@ -2873,6 +3214,7 @@ const char* DxlBus::resultString(Result r) {
  * - 軸ごとのコマンド列 (位置決め / 時間運転 / 待ち / ループ) を時間に沿って実行する
  * - 加速と減速が別々の台形プロファイルを自前で計算し、周期的に目標位置を出力する
  *   (計算式はツールのプレビューと同じ)
+ * - 動かし方は 2 種類 (DriveMode): 目標位置を送り続ける / 加減速付きの命令を 1 回ずつ送る
  * - 電源投入後の原点決め (角度指定 / リミットスイッチ) を行ってから実行を始める
  * - モーターとのやり取りは MotionIO 経由 (DYNAMIXEL 用は MotionDxl.h)
  *
@@ -2907,6 +3249,7 @@ struct MotionCmd {
   uint8_t  refAxis;  // MC_WAIT_START/END: 相手の軸 (0始まり)
   uint16_t refCmd;   // 相手のコマンド番号 (0始まり)
   uint16_t slot;     // 待ちの「使用済み」カウンタ番号 (ツールが割り当てる)
+  uint8_t  blend;    // 位置決め・時間運転: 1 = 止まらず次へ (次が同じ向きの動作のとき)
 };
 
 // ---------------- 軸 ----------------
@@ -2927,6 +3270,25 @@ struct AxisDef {
   uint16_t cmdCount;
 };
 
+// ---------------- 動かし方 ----------------
+enum DriveMode : uint8_t {
+  DRIVE_STREAM = 0,  // マイコン計算: 目標位置を周期的に送り続ける
+  DRIVE_SERVO  = 1,  // サーボ計算  : 動作ごとに「加速度・速度・目標位置」を送り、加減速はサーボに任せる
+};
+// サーボの設定値の 1 目盛 (X シリーズ)。サーボ計算では速度・加速度をこの刻みに丸める
+static const float SERVO_VEL_UNIT = 0.229f / 60.0f;      // [回転/s]   (0.229 rev/min)
+static const float SERVO_ACC_UNIT = 214.577f / 3600.0f;  // [回転/s^2] (214.577 rev/min^2)
+
+// 止まった状態から動き出す前に置く間 [s]。前の減速が終わりきる前に次の命令が届くのを防ぐ (ツールと同じ値)
+static const float SERVO_SETTLE_S = 0.01f;
+
+struct ServoMove {
+  uint8_t  axis;
+  int32_t  goal;  // 目標位置 [pulse]
+  uint32_t vel;   // 速度   [SERVO_VEL_UNIT] (0 = 制限なし)
+  uint32_t acc;   // 加減速 [SERVO_ACC_UNIT] (0 = 瞬時)
+};
+
 // ---------------- モーターとの接続 ----------------
 class MotionIO {
  public:
@@ -2934,6 +3296,7 @@ class MotionIO {
   virtual void setupAxis(uint8_t axis, const AxisDef& def) = 0;    // モード設定・トルクON
   virtual bool readPosition(uint8_t axis, int32_t& raw) = 0;       // 現在位置 [pulse]
   virtual void writeGoals(const int32_t* raw, uint8_t count) = 0;  // 全軸の目標位置 [pulse]
+  virtual void writeMoves(const ServoMove* moves, uint8_t count) = 0;  // サーボ計算用の命令
   virtual void setTorque(uint8_t axis, bool on) = 0;
   virtual void configureInput(int16_t pin, uint8_t activeLevel) = 0;
   virtual bool readInput(int16_t pin, uint8_t activeLevel) = 0;     // ON なら true
@@ -2946,9 +3309,10 @@ struct MotionProfile {
   float vp;          // 最高速度 [unit/s]
   float dist;        // 移動距離 [unit]
   bool  reduced;     // 時間運転で最高速度を下げたか
+  float v0, ve;      // 始めと終わりの速度 [unit/s] (「止まらず次へ」でつなぐとき以外は 0)
 };
-MotionProfile motionProfileByDistance(float dist, float v, float a, float d);
-MotionProfile motionProfileByTime(float T, float v, float a, float d);
+MotionProfile motionProfileByDistance(float dist, float v, float a, float d, float v0 = 0, float ve = 0);
+MotionProfile motionProfileByTime(float T, float v, float a, float d, float v0 = 0, float ve = 0);
 float motionProfileEval(const MotionProfile& p, float tau, float* vel = nullptr);
 
 // ---------------- 実行エンジン ----------------
@@ -2956,8 +3320,9 @@ class MotionRuntime {
  public:
   static const uint8_t MAX_AXES = 8;
   static const uint8_t MAX_LOOP_DEPTH = 8;
+  static const uint8_t BLEND_LOOKAHEAD = 16;  // 「止まらず次へ」で先読みする動作の数 (ツールと同じ値)
 
-  enum State : uint8_t { IDLE, HOMING, HOMED, RUNNING, STOPPED, DONE, FAULT };
+  enum State : uint8_t { IDLE, HOMING, HOMED, RUNNING, STOPPED, DONE, FAULT, PAUSING, PAUSED };
   enum Phase : uint8_t {
     P_IDLE, P_READY, P_MOTION, P_WAIT_TIME, P_WAIT_INPUT, P_WAIT_EVENT, P_DONE,
     P_HOME_SEARCH, P_HOME_RETURN, P_HOME_DONE, P_JOG,
@@ -2966,16 +3331,20 @@ class MotionRuntime {
   ~MotionRuntime() { freeBuffers(); }
 
   // プログラムを読み込む (axes / cmds は実行中ずっと保持されていること)
-  bool load(MotionIO* io, const AxisDef* axes, uint8_t axisCount, uint16_t slotCount);
+  bool load(MotionIO* io, const AxisDef* axes, uint8_t axisCount, uint16_t slotCount, uint8_t drive = DRIVE_STREAM);
 
   void home(double now);           // 原点決めだけ行う
   void run(double now);            // 原点決め → コマンド実行
   void stop();                     // その場で止める
+  bool pause();                    // 一時停止: 全軸をなめらかに減速して止める (実行中のみ)
+  bool resume();                   // 再開: 止まった所から続きを実行する
   bool jog(uint8_t axis, float target, float speed, double now);  // 手動移動 (原点決め後)
   void setTorque(bool on);
 
-  // 周期的に呼ぶ (10ms 程度). now は秒
+  // 周期的に呼ぶ. now は秒
   void update(double now);
+  // update を呼ぶ周期 [us]。サーボ計算は必要なときだけ送信するので、細かく呼んで送る時刻のずれを減らす
+  uint32_t periodUs() const { return drive_ == DRIVE_SERVO ? 1000 : 10000; }
 
   State state() const { return state_; }
   static const char* stateName(State s);
@@ -3001,13 +3370,24 @@ class MotionRuntime {
     float    pos = 0;      // 指令位置 [unit] (動作の始点・停止中の位置)
     float    p0 = 0;
     int8_t   sign = 0;
-    MotionProfile pr = {0, 0, 0, 0, 0, false};
+    MotionProfile pr = {0, 0, 0, 0, 0, false, 0, 0};
+    float    vIn = 0;      // 次の動作を始めるときの速度 (前の動作から引き継ぐ)
     LoopFrame loops[MAX_LOOP_DEPTH];
     uint8_t  depth = 0;
     bool     originKnown = false;
     int32_t  originRaw = 0;
     double   searchRaw = 0;  // リミット探索中の指令値 [pulse]
     float    out = 0;        // 今回出力する位置 [unit]
+    // --- サーボ計算用 ---
+    bool     mvDirty = false;  // まだ送っていない命令がある
+    int32_t  mvGoal = 0;
+    float    mvVel = 0, mvAcc = 0;
+    double   startAt = -1;     // 命令を送る時刻 (-1 = なし)
+    double   decelAt = -1;     // 途中で次の速度まで落とし始める時刻 (-1 = なし)
+    // --- 一時停止用 ---
+    MotionProfile pausePr = {0, 0, 0, 0, 0, false, 0, 0};  // 止まるまでの減速
+    float    pauseP0 = 0;
+    float    pauseRem = 0;     // 止まった所から、その動作の終わりまでの残り距離
     uint32_t waitKey = 0;
     uint16_t waitSlot = 0;
   };
@@ -3022,14 +3402,34 @@ class MotionRuntime {
   void advance(double t);
   double readyTime(uint8_t i, double t);
   void step(uint8_t i, double at);
+  float exitSpeed(uint8_t i, float endPos, bool posKnown) const;
   void emit(uint8_t axis, uint16_t cmd, uint8_t kind, double at);
   void writeOutputs();
+  bool servo() const { return drive_ == DRIVE_SERVO; }
+  float velUnit(uint8_t i) const { return SERVO_VEL_UNIT * axes_[i].unitsPerRev; }
+  float accUnit(uint8_t i) const { return SERVO_ACC_UNIT * axes_[i].unitsPerRev; }
+  float useSpeed(uint8_t i, float v) const;  // 実際に使う速度 (サーボ計算なら刻みに丸める)
+  float useAcc(uint8_t i, float a) const;    // 実際に使う加速度
+  float floorSpeed(uint8_t i, float v) const;
+  void startServo(uint8_t i);
+  void setMove(uint8_t i, float goal, float vel, float acc);
+  void tryPause(double now);
+  void updatePause(double now);
+  void doResume(double now);
+  void holdServo();
+  void writeServo();
 
   MotionIO* io_ = nullptr;
   const AxisDef* axes_ = nullptr;
   uint8_t n_ = 0;
   AxisState ax_[MAX_AXES];
   State state_ = IDLE;
+  uint8_t drive_ = DRIVE_STREAM;
+  bool homeFresh_ = false;
+  bool pauseReq_ = false, resumeReq_ = false;
+  double pauseReqT_ = 0;   // 一時停止を頼まれた時刻 (実行時間)
+  double pauseStart_ = 0;  // 減速を始めた時刻
+  double lastStream_ = 0;
   bool runAfterHome_ = false;
   double homeStart_ = 0;
   double runStart_ = 0;
@@ -3054,6 +3454,8 @@ const double INF = 1e30;
 const float  HOME_ACC_FACTOR  = 4.0f;   // 原点動作の加速度 = 速度 × 4 (0.25秒で最高速)
 const float  SEARCH_RAMP_S    = 0.2f;   // リミット探索の立ち上がり時間
 const double SEARCH_TIMEOUT_S = 120.0;  // リミットが見つからない時のタイムアウト
+const float  PAUSE_STOP_S     = 0.5f;   // 一時停止で止まるまでの時間の上限
+const double PAUSE_WAIT_S     = 1.0;    // 止めやすい所が来るのを待つ時間の上限
 const int    MAX_STEPS        = 1000;   // 1回の update で進めるコマンド数の上限
 
 inline float invRate(float x) { return x > 0 ? 1.0f / x : 0.0f; }  // 0 = 瞬時
@@ -3063,61 +3465,63 @@ inline long  roundl_(double x) { return (long)(x >= 0 ? x + 0.5 : x - 0.5); }
 // ============================================================
 // 台形プロファイル (ツールのプレビューと同じ式)
 // ============================================================
-MotionProfile motionProfileByDistance(float dist, float v, float a, float d) {
-  MotionProfile p = {0, 0, 0, 0, 0, false};
+//   v0 = 始めの速度, ve = 終わりの速度 (どちらも 0 なら、止まった状態から動いて止まる)
+MotionProfile motionProfileByDistance(float dist, float v, float a, float d, float v0, float ve) {
+  MotionProfile p = {0, 0, 0, 0, 0, false, 0, 0};
   if (dist <= 0 || v <= 0) return p;
-  float da = (v * v / 2) * invRate(a), dd = (v * v / 2) * invRate(d);
+  float ia = invRate(a), id = invRate(d);
+  float da = (v * v - v0 * v0) / 2 * ia, dd = (v * v - ve * ve) / 2 * id;
   if (da + dd <= dist) {
-    p.ta = v * invRate(a);
-    p.td = v * invRate(d);
-    p.tc = (dist - da - dd) / v;
     p.vp = v;
+    p.tc = (dist - da - dd) / v;
   } else {
-    p.vp = sqrtf((2 * dist) / (invRate(a) + invRate(d)));
-    p.ta = p.vp * invRate(a);
-    p.td = p.vp * invRate(d);
-    p.tc = 0;
+    p.vp = sqrtf((2 * dist + v0 * v0 * ia + ve * ve * id) / (ia + id));
   }
+  p.vp = fmaxf(p.vp, fmaxf(v0, ve));
+  p.ta = (p.vp - v0) * ia;
+  p.td = (p.vp - ve) * id;
   p.dist = dist;
+  p.v0 = v0;
+  p.ve = ve;
   return p;
 }
 
-MotionProfile motionProfileByTime(float T, float v, float a, float d) {
-  MotionProfile p = {0, 0, 0, 0, 0, false};
+MotionProfile motionProfileByTime(float T, float v, float a, float d, float v0, float ve) {
+  MotionProfile p = {0, 0, 0, 0, 0, false, 0, 0};
   if (T <= 0 || v <= 0) return p;
-  float tad = v * (invRate(a) + invRate(d));
+  float ia = invRate(a), id = invRate(d);
+  float tad = (v - v0) * ia + (v - ve) * id;
   if (tad <= T) {
-    p.ta = v * invRate(a);
-    p.td = v * invRate(d);
-    p.tc = T - p.ta - p.td;
     p.vp = v;
-    p.dist = v * (p.tc + (p.ta + p.td) / 2);
+    p.tc = T - tad;
   } else {
-    p.vp = T / (invRate(a) + invRate(d));
-    p.ta = p.vp * invRate(a);
-    p.td = p.vp * invRate(d);
-    p.tc = 0;
-    p.dist = p.vp * T / 2;
+    p.vp = (T + v0 * ia + ve * id) / (ia + id);
     p.reduced = true;
   }
+  p.vp = fmaxf(p.vp, fmaxf(v0, ve));
+  p.ta = (p.vp - v0) * ia;
+  p.td = (p.vp - ve) * id;
+  p.dist = (v0 + p.vp) / 2 * p.ta + p.vp * p.tc + (p.vp + ve) / 2 * p.td;
+  p.v0 = v0;
+  p.ve = ve;
   return p;
 }
 
 float motionProfileEval(const MotionProfile& p, float tau, float* vel) {
   float x, v;
   if (tau <= 0) {
-    x = 0; v = 0;
+    x = 0; v = p.v0;
   } else if (tau < p.ta) {
-    x = p.vp * tau * tau / (2 * p.ta);
-    v = p.vp * tau / p.ta;
+    v = p.v0 + (p.vp - p.v0) * tau / p.ta;
+    x = (p.v0 + v) / 2 * tau;
   } else if (tau < p.ta + p.tc) {
-    x = p.vp * p.ta / 2 + p.vp * (tau - p.ta);
+    x = (p.v0 + p.vp) / 2 * p.ta + p.vp * (tau - p.ta);
     v = p.vp;
   } else {
     float t2 = tau - p.ta - p.tc;
     if (t2 > p.td) t2 = p.td;
-    x = p.vp * p.ta / 2 + p.vp * p.tc + p.vp * t2 - (p.td > 0 ? p.vp * t2 * t2 / (2 * p.td) : 0);
-    v = p.td > 0 ? p.vp * (1 - t2 / p.td) : 0;
+    v = p.td > 0 ? p.vp + (p.ve - p.vp) * t2 / p.td : p.ve;
+    x = (p.v0 + p.vp) / 2 * p.ta + p.vp * p.tc + (p.td > 0 ? (p.vp + v) / 2 * t2 : 0);
   }
   if (vel) *vel = v;
   return x;
@@ -3135,8 +3539,9 @@ void MotionRuntime::freeBuffers() {
   consumed_ = nullptr;
 }
 
-bool MotionRuntime::load(MotionIO* io, const AxisDef* axes, uint8_t axisCount, uint16_t slotCount) {
+bool MotionRuntime::load(MotionIO* io, const AxisDef* axes, uint8_t axisCount, uint16_t slotCount, uint8_t drive) {
   freeBuffers();
+  drive_ = drive;
   io_ = io;
   axes_ = axes;
   n_ = axisCount > MAX_AXES ? MAX_AXES : axisCount;
@@ -3170,6 +3575,7 @@ bool MotionRuntime::load(MotionIO* io, const AxisDef* axes, uint8_t axisCount, u
 void MotionRuntime::fail(const char* msg) {
   error_ = msg;
   state_ = FAULT;
+  if (servo()) holdServo();
   if (io_) io_->log(msg);
 }
 
@@ -3182,6 +3588,8 @@ const char* MotionRuntime::stateName(State s) {
     case STOPPED: return "STOPPED";
     case DONE:    return "DONE";
     case FAULT:   return "FAULT";
+    case PAUSING: return "PAUSING";
+    case PAUSED:  return "PAUSED";
   }
   return "?";
 }
@@ -3218,12 +3626,14 @@ void MotionRuntime::run(double now) {
 
 void MotionRuntime::startReturn(uint8_t i, double now, float speed) {
   AxisState& s = ax_[i];
-  float acc = speed * HOME_ACC_FACTOR;
+  float acc = useAcc(i, speed * HOME_ACC_FACTOR);
+  speed = useSpeed(i, speed);
   s.p0 = s.out;
   s.sign = s.p0 > 0 ? -1 : 1;
   s.pr = motionProfileByDistance(fabsf(s.p0), speed, acc, acc);
   s.t0 = now;
   s.phase = P_HOME_RETURN;
+  if (servo()) setMove(i, 0, speed, acc);
 }
 
 void MotionRuntime::startHoming(double now) {
@@ -3232,11 +3642,15 @@ void MotionRuntime::startHoming(double now) {
   state_ = HOMING;
   homeStart_ = now;
   last_ = now;
+  homeFresh_ = true;
+  pauseReq_ = resumeReq_ = false;
 
   for (uint8_t i = 0; i < n_; i++) {
     const AxisDef& a = axes_[i];
     AxisState& s = ax_[i];
     s.depth = 0;
+    s.mvDirty = false;
+    s.startAt = s.decelAt = -1;
     float sp = a.originSpeed > 0 ? a.originSpeed : 10;
 
     io_->setupAxis(i, a);
@@ -3280,6 +3694,12 @@ void MotionRuntime::startHoming(double now) {
 }
 
 void MotionRuntime::updateHoming(double now) {
+  if (homeFresh_) {
+    // サーボの設定 (startHoming) にかかった時間の分、動き始めの時刻を合わせ直す
+    homeFresh_ = false;
+    last_ = now;
+    for (uint8_t i = 0; i < n_; i++) ax_[i].t0 = now;
+  }
   double dt = now - last_;
   bool allDone = true;
 
@@ -3345,6 +3765,8 @@ void MotionRuntime::beginRun(double now) {
     s.t = 0;
     s.pos = 0;
     s.out = 0;
+    s.vIn = 0;
+    s.startAt = s.decelAt = -1;
     s.depth = 0;
     s.phase = axes_[i].cmdCount ? P_READY : P_DONE;
   }
@@ -3380,6 +3802,90 @@ double MotionRuntime::readyTime(uint8_t i, double t) {
   }
 }
 
+// 「止まらず次へ」: 今から始める動作 (pc) の終わりの速度を決める
+//   先のコマンドを順に見て、同じ向きの動作が続くあいだは速度を落とさずにつなぐ。
+//   つなぎ目の速度は、前後の遅いほうの速度以下で、かつ先の動作の中で減速しきれる速度にする。
+//   endPos  : この動作の終わりの位置 (posKnown のとき)
+//   時間運転は終わりの位置がつなぎ目の速度で変わるので、直後の絶対位置決めとはつながない。
+//   ※ ツール (index.html) の exitSpeed と同じ計算。変えるときは両方そろえること
+float MotionRuntime::exitSpeed(uint8_t i, float endPos, bool posKnown) const {
+  const AxisDef& a = axes_[i];
+  const AxisState& s = ax_[i];
+  const MotionCmd* prev = &a.cmds[s.pc];
+  if (!prev->blend) return 0;
+
+  const MotionCmd* list[BLEND_LOOKAHEAD];
+  float dist[BLEND_LOOKAHEAD];
+  uint8_t n = 0;
+  LoopFrame loops[MAX_LOOP_DEPTH];
+  uint8_t depth = s.depth;
+  memcpy(loops, s.loops, sizeof(loops));
+  uint16_t pc = s.pc + 1;
+
+  for (int guard = 0; guard < 64 && pc < a.cmdCount; guard++) {
+    const MotionCmd& c = a.cmds[pc];
+    if (c.type == MC_LOOP_START) {
+      if (depth < MAX_LOOP_DEPTH) {
+        long cnt = roundl_(c.value);
+        loops[depth].start = pc;
+        loops[depth].left = cnt > 0 ? (uint32_t)cnt : 0;
+        depth++;
+      }
+      pc++;
+      continue;
+    }
+    if (c.type == MC_LOOP_END) {
+      if (depth > 0) {
+        LoopFrame& f = loops[depth - 1];
+        if (f.left == 0 || f.left > 1) {
+          if (f.left > 1) f.left--;
+          pc = f.start + 1;
+          continue;
+        }
+        depth--;
+      }
+      pc++;
+      continue;
+    }
+
+    int8_t sign;
+    float ds = 0;
+    if (c.type == MC_TIMED) {
+      sign = c.dir >= 0 ? 1 : -1;
+      posKnown = false;
+    } else if (c.type == MC_MOVE_REL || (c.type == MC_MOVE_ABS && posKnown)) {
+      float delta = c.type == MC_MOVE_REL ? c.value : c.value - endPos;
+      sign = delta > 0 ? 1 : (delta < 0 ? -1 : 0);
+      ds = fabsf(delta);
+      endPos += delta;
+    } else {
+      break;
+    }
+    if (sign != s.sign) break;
+    list[n] = &c;
+    dist[n] = ds;
+    n++;
+    if (!c.blend || n >= BLEND_LOOKAHEAD) break;
+    pc++;
+  }
+
+  // 後ろから順に「ここまでなら入ってよい速度」を求める (最後は停止)
+  float ve = 0;
+  for (int k = n - 1; k >= 0; k--) {
+    const MotionCmd& c = *list[k];
+    float v = useSpeed(i, c.speed), vPrev = useSpeed(i, k > 0 ? list[k - 1]->speed : prev->speed);
+    float lim = v < vPrev ? v : vPrev;
+    // サーボ計算は命令が数 ms 遅れて届くので、減速しきれるかの判断に 1 割の余裕を見る
+    float dec = servo() ? useAcc(i, c.acc) * 0.9f : c.dec;
+    if (dec > 0) {
+      float in = c.type == MC_TIMED ? ve + c.value * dec : sqrtf(ve * ve + 2 * dist[k] * dec);
+      if (in < lim) lim = in;
+    }
+    ve = floorSpeed(i, lim);
+  }
+  return ve;
+}
+
 // 軸 i を時刻 at で1段階進める
 void MotionRuntime::step(uint8_t i, double at) {
   const AxisDef& a = axes_[i];
@@ -3400,6 +3906,7 @@ void MotionRuntime::step(uint8_t i, double at) {
   const MotionCmd& c = a.cmds[s.pc];
   emit(i, s.pc, 0, at);
   s.t = at;
+  float spd = useSpeed(i, c.speed), acc = useAcc(i, c.acc), dec = servo() ? acc : c.dec;
 
   switch (c.type) {
     case MC_MOVE_ABS:
@@ -3407,21 +3914,34 @@ void MotionRuntime::step(uint8_t i, double at) {
       float target = c.type == MC_MOVE_REL ? s.pos + c.value : c.value;
       float delta = target - s.pos;
       s.sign = delta > 0 ? 1 : (delta < 0 ? -1 : 0);
-      s.pr = motionProfileByDistance(fabsf(delta), c.speed, c.acc, c.dec);
+      float v0 = s.vIn;
+      float reach = sqrtf(v0 * v0 + 2 * fabsf(delta) * acc);  // この距離で出せる速度
+      float ve = exitSpeed(i, target, true);
+      if (acc > 0 && ve > reach) ve = floorSpeed(i, reach);
+      s.pr = motionProfileByDistance(fabsf(delta), spd, acc, dec, v0, ve);
+      s.vIn = s.pr.ve;
       s.p0 = s.pos;
-      s.t0 = at;
-      s.tEnd = at + s.pr.ta + s.pr.tc + s.pr.td;
+      s.t0 = servo() && v0 <= 0 ? at + SERVO_SETTLE_S : at;
+      s.tEnd = s.t0 + s.pr.ta + s.pr.tc + s.pr.td;
       s.phase = P_MOTION;
+      if (servo()) startServo(i);
       return;
     }
-    case MC_TIMED:
+    case MC_TIMED: {
       s.sign = c.dir >= 0 ? 1 : -1;
-      s.pr = motionProfileByTime(c.value, c.speed, c.acc, c.dec);
+      float v0 = s.vIn;
+      float reach = v0 + c.value * acc;  // この時間で出せる速度
+      float ve = exitSpeed(i, 0, false);
+      if (acc > 0 && ve > reach) ve = floorSpeed(i, reach);
+      s.pr = motionProfileByTime(c.value, spd, acc, dec, v0, ve);
+      s.vIn = s.pr.ve;
       s.p0 = s.pos;
-      s.t0 = at;
-      s.tEnd = at + s.pr.ta + s.pr.tc + s.pr.td;
+      s.t0 = servo() && v0 <= 0 ? at + SERVO_SETTLE_S : at;
+      s.tEnd = s.t0 + s.pr.ta + s.pr.tc + s.pr.td;
       s.phase = P_MOTION;
+      if (servo()) startServo(i);
       return;
+    }
     case MC_WAIT_TIME:
       s.tEnd = at + (c.value > 0 ? c.value : 0);
       s.phase = P_WAIT_TIME;
@@ -3493,14 +4013,29 @@ void MotionRuntime::update(double now) {
         AxisState& s = ax_[i];
         if (s.phase == P_MOTION) {
           s.out = s.p0 + s.sign * motionProfileEval(s.pr, (float)(runT_ - s.t0));
+          if (s.startAt >= 0 && runT_ >= s.startAt) {
+            s.startAt = -1;
+            s.mvDirty = true;
+          }
+          if (s.decelAt >= 0 && runT_ >= s.decelAt) {
+            s.startAt = s.decelAt = -1;
+            s.mvVel = s.pr.ve;  // 目標位置と加速度はそのまま、速度だけ落とす
+            s.mvDirty = true;
+          }
         } else {
           s.out = s.pos;
         }
         if (s.phase != P_DONE) allDone = false;
       }
       if (allDone) state_ = DONE;
+      else if (pauseReq_) tryPause(now);
       break;
     }
+
+    case PAUSING:
+    case PAUSED:
+      updatePause(now);
+      break;
 
     case HOMED:
     case STOPPED:
@@ -3525,7 +4060,85 @@ void MotionRuntime::update(double now) {
   if (state_ != IDLE) writeOutputs();
 }
 
+// ---------------- サーボ計算 (DRIVE_SERVO) ----------------
+static float servoSteps(float x, float unit) {
+  float k = floorf(x / unit + 0.5f);
+  return k < 1 ? 1 : (k > 32767 ? 32767 : k);
+}
+float MotionRuntime::useSpeed(uint8_t i, float v) const {
+  return servo() && v > 0 ? servoSteps(v, velUnit(i)) * velUnit(i) : v;
+}
+float MotionRuntime::useAcc(uint8_t i, float a) const {
+  return servo() && a > 0 ? servoSteps(a, accUnit(i)) * accUnit(i) : a;
+}
+float MotionRuntime::floorSpeed(uint8_t i, float v) const {
+  return servo() ? floorf(v / velUnit(i) + 1e-3f) * velUnit(i) : v;
+}
+
+void MotionRuntime::setMove(uint8_t i, float goal, float vel, float acc) {
+  AxisState& s = ax_[i];
+  s.mvGoal = s.originRaw + (int32_t)roundl_(goal * ppu(i));
+  s.mvVel = vel;
+  s.mvAcc = acc;
+  s.mvDirty = true;
+}
+
+// 始まった動作 (s.pr) をサーボへの命令にする
+//   最後に止まる動作   : 終わりの位置を目標にすれば、サーボが自分で減速して止まる
+//   止まらず次へ の動作: 終わりで止まらないよう、目標を少し先に置く。
+//                        減速を始める時刻になったら速度だけ書き換え、つなぎ目の速度で通過させる
+void MotionRuntime::startServo(uint8_t i) {
+  AxisState& s = ax_[i];
+  const MotionCmd& c = axes_[i].cmds[s.pc];
+  const MotionProfile& p = s.pr;
+  float acc = useAcc(i, c.acc), vel = useSpeed(i, c.speed);
+  s.startAt = s.decelAt = -1;
+  if (p.dist <= 0) return;
+  float ahead = 0;
+  if (p.ve > 0) {
+    ahead = p.vp * 0.05f + (acc > 0 ? p.ve * p.ve / (2 * acc) : 0);
+    if (p.td > 0) {
+      if (p.ta + p.tc > 0) s.decelAt = s.t0 + p.ta + p.tc;
+      else vel = p.ve;
+    }
+  }
+  setMove(i, s.p0 + s.sign * (p.dist + ahead), vel, acc);
+  if (s.t0 > runT_) {  // 送る時刻まで待つ
+    s.mvDirty = false;
+    s.startAt = s.t0;
+  }
+}
+
+// 今の指令位置で止める
+void MotionRuntime::holdServo() {
+  for (uint8_t i = 0; i < n_; i++) {
+    AxisState& s = ax_[i];
+    s.startAt = s.decelAt = -1;
+    s.mvDirty = false;
+    if (s.originKnown) setMove(i, s.out, 0, 0);
+  }
+}
+
+void MotionRuntime::writeServo() {
+  ServoMove mv[MAX_AXES];
+  uint8_t n = 0;
+  // リミットスイッチを探すあいだだけは、終わりの位置が分からないので目標位置を 10ms ごとに送る
+  bool stream = last_ - lastStream_ >= 0.01 || last_ < lastStream_;
+  if (stream) lastStream_ = last_;
+  for (uint8_t i = 0; i < n_; i++) {
+    AxisState& s = ax_[i];
+    if (s.mvDirty) {
+      s.mvDirty = false;
+      mv[n++] = {i, s.mvGoal, (uint32_t)roundl_(s.mvVel / velUnit(i)), (uint32_t)roundl_(s.mvAcc / accUnit(i))};
+    } else if (s.phase == P_HOME_SEARCH && stream) {
+      mv[n++] = {i, (int32_t)roundl_(s.searchRaw), 0, 0};
+    }
+  }
+  if (n) io_->writeMoves(mv, n);
+}
+
 void MotionRuntime::writeOutputs() {
+  if (servo()) { writeServo(); return; }
   int32_t raw[MAX_AXES];
   for (uint8_t i = 0; i < n_; i++) {
     const AxisState& s = ax_[i];
@@ -3536,9 +4149,121 @@ void MotionRuntime::writeOutputs() {
 }
 
 // ============================================================
+// 一時停止・再開
+//   止める: 動いている軸は減速して止まる。待ちの残り時間もそこで止まる。
+//   再開  : 止まった所から、その動作の終わりの位置までを動き直す。
+//           動き直しで余分にかかる時間の分だけ全軸の時計を戻すので、軸どうしのタイミングはずれない。
+// ============================================================
+bool MotionRuntime::pause() {
+  if (state_ == RUNNING) {
+    if (!pauseReq_) pauseReqT_ = runT_;
+    pauseReq_ = true;
+    return true;
+  }
+  if (state_ == PAUSING || state_ == PAUSED) {
+    resumeReq_ = false;
+    return true;
+  }
+  return false;
+}
+
+bool MotionRuntime::resume() {
+  if (state_ == RUNNING && pauseReq_) {  // まだ減速を始めていない
+    pauseReq_ = false;
+    return true;
+  }
+  if (state_ != PAUSING && state_ != PAUSED) return false;
+  resumeReq_ = true;  // 止まりきってから再開する
+  return true;
+}
+
+// 全軸が今の動作の中で止まれるなら、減速を始める。
+// 次の動作へつながる直前で止まれないときは、次の動作に入るまで少し待つ (最大 PAUSE_WAIT_S)。
+void MotionRuntime::tryPause(double now) {
+  bool force = runT_ - pauseReqT_ > PAUSE_WAIT_S;
+  float v[MAX_AXES] = {0}, a[MAX_AXES] = {0}, d[MAX_AXES] = {0}, rem[MAX_AXES] = {0};
+  for (uint8_t i = 0; i < n_; i++) {
+    AxisState& s = ax_[i];
+    if (s.phase != P_MOTION) continue;
+    const MotionCmd& c = axes_[i].cmds[s.pc];
+    float acc = useAcc(i, c.acc), dec = servo() ? acc : c.dec;
+    float x = motionProfileEval(s.pr, (float)(runT_ - s.t0), &v[i]);
+    rem[i] = fmaxf(s.pr.dist - x, 0);
+    if (v[i] <= 0) continue;
+    a[i] = acc > 0 && dec > 0 ? fmaxf(fmaxf(acc, dec), v[i] / PAUSE_STOP_S) : v[i] / 0.05f;
+    if (servo()) a[i] = useAcc(i, a[i] + accUnit(i) * 0.5f);  // 切り上げ
+    d[i] = v[i] * v[i] / (2 * a[i]);
+    // 次へつながる動作なら、再開してからつなぎ目の速度まで加速する距離も残しておく
+    float need = d[i] + (s.pr.ve > 0 && acc > 0 ? s.pr.ve * s.pr.ve / (2 * acc) : 0);
+    if (need > rem[i] * 1.001f + 1e-3f && !force) return;
+  }
+  for (uint8_t i = 0; i < n_; i++) {
+    AxisState& s = ax_[i];
+    if (s.phase != P_MOTION) continue;
+    if (d[i] > rem[i]) {  // 待ってもつなぎ目の直前だった場合は、減速を強めて動作の終わりで止める
+      d[i] = rem[i];
+      a[i] = v[i] * v[i] / (2 * fmaxf(rem[i], 1e-3f));
+    }
+    s.pausePr = {0, 0, v[i] > 0 ? 2 * d[i] / v[i] : 0, v[i], d[i], false, v[i], 0};
+    s.pauseP0 = s.out;
+    s.pauseRem = rem[i] - d[i];
+    if (servo()) {
+      s.startAt = s.decelAt = -1;
+      s.mvDirty = false;
+      if (v[i] > 0) setMove(i, s.out + s.sign * d[i], fmaxf(v[i], velUnit(i)), a[i]);
+    }
+  }
+  pauseReq_ = resumeReq_ = false;
+  pauseStart_ = now;
+  state_ = PAUSING;
+}
+
+void MotionRuntime::updatePause(double now) {
+  float tau = (float)(now - pauseStart_);
+  bool stopped = true;
+  for (uint8_t i = 0; i < n_; i++) {
+    AxisState& s = ax_[i];
+    if (s.phase != P_MOTION) continue;
+    s.out = s.pauseP0 + s.sign * motionProfileEval(s.pausePr, tau);
+    if (tau < s.pausePr.td + 0.02f) stopped = false;
+  }
+  if (!stopped) return;
+  state_ = PAUSED;
+  if (resumeReq_) doResume(now);
+}
+
+void MotionRuntime::doResume(double now) {
+  double back = 0;  // 時計を戻す量 (余分にかかる時間が一番長い軸に合わせる)
+  for (uint8_t i = 0; i < n_; i++) {
+    AxisState& s = ax_[i];
+    if (s.phase != P_MOTION) continue;
+    const MotionCmd& c = axes_[i].cmds[s.pc];
+    float acc = useAcc(i, c.acc), dec = servo() ? acc : c.dec;
+    float end = s.p0 + s.sign * s.pr.dist, ve = s.pr.ve;
+    float reach = sqrtf(2 * s.pauseRem * acc);
+    if (acc > 0 && ve > reach) ve = floorSpeed(i, reach);
+    s.pr = motionProfileByDistance(s.pauseRem, useSpeed(i, c.speed), acc, dec, 0, ve);
+    s.p0 = end - s.sign * s.pr.dist;
+    s.vIn = s.pr.ve;
+    double dur = s.pr.ta + s.pr.tc + s.pr.td;
+    s.t0 = s.tEnd - dur;
+    if (runT_ - s.t0 > back) back = runT_ - s.t0;
+  }
+  runT_ -= back;
+  runStart_ = now - runT_;
+  resumeReq_ = false;
+  state_ = RUNNING;
+  if (servo()) {
+    for (uint8_t i = 0; i < n_; i++)
+      if (ax_[i].phase == P_MOTION) startServo(i);
+  }
+}
+
+// ============================================================
 // 試験用の操作
 // ============================================================
 void MotionRuntime::stop() {
+  pauseReq_ = resumeReq_ = false;
   if (state_ == IDLE || state_ == FAULT) return;
   bool allKnown = true;
   for (uint8_t i = 0; i < n_; i++) {
@@ -3548,19 +4273,25 @@ void MotionRuntime::stop() {
     s.phase = P_IDLE;
   }
   state_ = allKnown ? STOPPED : IDLE;
+  if (servo()) {  // サーボは命令された位置まで動き続けるので、すぐに止める命令を送る
+    holdServo();
+    writeServo();
+  }
 }
 
 bool MotionRuntime::jog(uint8_t i, float target, float speed, double now) {
   if (i >= n_ || !ax_[i].originKnown) return false;
   if (state_ != HOMED && state_ != STOPPED && state_ != DONE) return false;
   AxisState& s = ax_[i];
-  float acc = speed * HOME_ACC_FACTOR;
+  float acc = useAcc(i, speed * HOME_ACC_FACTOR);
+  speed = useSpeed(i, speed);
   s.p0 = s.out;
   float delta = target - s.p0;
   s.sign = delta > 0 ? 1 : (delta < 0 ? -1 : 0);
   s.pr = motionProfileByDistance(fabsf(delta), speed, acc, acc);
   s.t0 = now;
   s.phase = P_JOG;
+  if (servo()) setMove(i, target, speed, acc);
   return true;
 }
 
@@ -3579,8 +4310,9 @@ void MotionRuntime::setTorque(bool on) {
  *
  * - 全サーボの Status Return Level を 1 にして、書き込みには応答させない
  *   (TTL / RS485 混在・ID 重複でも指令が衝突しない)
- * - 拡張位置制御モード (多回転) で使い、プロファイルは 0 (加減速はマイコン側で計算)
- * - 目標位置は Sync Write で全軸に一斉送信
+ * - 拡張位置制御モード (多回転) で使う
+ * - マイコン計算 (DRIVE_STREAM): サーボのプロファイルは 0 にして、目標位置だけを Sync Write で全軸に送り続ける
+ * - サーボ計算 (DRIVE_SERVO)   : 加速度・速度・目標位置を Sync Write で1回ずつ送り、サーボに加減速させる
  */
 #pragma once
 #include <Arduino.h>
@@ -3597,6 +4329,7 @@ class MotionDxlIO : public MotionIO {
   void setupAxis(uint8_t axis, const AxisDef& def) override;
   bool readPosition(uint8_t axis, int32_t& raw) override;
   void writeGoals(const int32_t* raw, uint8_t count) override;
+  void writeMoves(const ServoMove* moves, uint8_t count) override;
   void setTorque(uint8_t axis, bool on) override;
   void configureInput(int16_t pin, uint8_t activeLevel) override;
   bool readInput(int16_t pin, uint8_t activeLevel) override;
@@ -3634,7 +4367,13 @@ void MotionDxlIO::setupAxis(uint8_t axis, const AxisDef& def) {
     bus_.write1(id, DxlAddr::OPERATING_MODE, DxlOpMode::EXTENDED_POSITION);
     delay(20);  // EEPROM の保存待ち
   }
-  // 加減速はマイコン側で計算するので、サーボ側のプロファイルは無効 (0)
+  // プロファイルの単位を「速度基準」にそろえる (時間基準になっていたら戻す)
+  uint8_t drive = 0;
+  if (bus_.read1(id, DxlAddr::DRIVE_MODE, drive) && (drive & 0x04)) {
+    bus_.write1(id, DxlAddr::DRIVE_MODE, drive & ~0x04);
+    delay(20);
+  }
+  // サーボ側のプロファイルは無効 (0) にしておく。サーボ計算のときは writeMoves が動作ごとに書く
   bus_.write4(id, DxlAddr::PROFILE_ACCELERATION, 0);
   bus_.write4(id, DxlAddr::PROFILE_VELOCITY, 0);
 
@@ -3652,6 +4391,21 @@ bool MotionDxlIO::readPosition(uint8_t axis, int32_t& raw) {
 void MotionDxlIO::writeGoals(const int32_t* raw, uint8_t count) {
   if (count > count_) count = count_;
   bus_.syncWrite4(DxlAddr::GOAL_POSITION, ids_, raw, count);
+}
+
+// 加速度 (108) / 速度 (112) / 目標位置 (116) は番地が続いているので、12 バイトをまとめて書く
+void MotionDxlIO::writeMoves(const ServoMove* moves, uint8_t count) {
+  if (count > MotionRuntime::MAX_AXES) count = MotionRuntime::MAX_AXES;
+  uint8_t ids[MotionRuntime::MAX_AXES];
+  uint8_t data[12 * MotionRuntime::MAX_AXES];
+  uint16_t n = 0;
+  for (uint8_t i = 0; i < count; i++) {
+    ids[i] = ids_[moves[i].axis];
+    const uint32_t v[3] = {moves[i].acc, moves[i].vel, (uint32_t)moves[i].goal};
+    for (uint8_t k = 0; k < 3; k++)
+      for (uint8_t b = 0; b < 4; b++) data[n++] = (uint8_t)(v[k] >> (8 * b));
+  }
+  bus_.syncWrite(DxlAddr::PROFILE_ACCELERATION, ids, data, 12, count);
 }
 
 void MotionDxlIO::setTorque(uint8_t axis, bool on) {
